@@ -3,6 +3,13 @@
 
 #include <string.h>
 
+/* Fonctions appelées à chaque cycle : en RAM sur le RP2040 (section .time_critical du SDK). */
+#ifdef MT_PICO
+#define MT_HOT __attribute__((section(".time_critical.microtan")))
+#else
+#define MT_HOT
+#endif
+
 void mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint32_t ram_size)
 {
     memset(m, 0, sizeof(*m));
@@ -25,12 +32,12 @@ void mt_reset(mt_machine *m)
     m->nmi_countdown = -1;
 }
 
-static bool is_ram(const mt_machine *m, uint16_t addr)
+MT_HOT static bool is_ram(const mt_machine *m, uint16_t addr)
 {
     return addr < m->ram_size;
 }
 
-uint8_t mt_peek(const mt_machine *m, uint16_t addr)
+MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)
 {
     if (addr >= MT_ROM_BASE)
         return m->rom[addr - MT_ROM_BASE];
@@ -41,14 +48,14 @@ uint8_t mt_peek(const mt_machine *m, uint16_t addr)
     return 0xFF;
 }
 
-uint8_t mt_read(mt_machine *m, uint16_t addr)
+MT_HOT uint8_t mt_read(mt_machine *m, uint16_t addr)
 {
     if (addr >= MT_IO_BASE && addr <= MT_IO_END && (addr & 3) == 0)
         m->chunky = true;               /* $BFF0 : lecture active le chunky */
     return mt_peek(m, addr);
 }
 
-void mt_write(mt_machine *m, uint16_t addr, uint8_t value)
+MT_HOT void mt_write(mt_machine *m, uint16_t addr, uint8_t value)
 {
     if (addr >= MT_IO_BASE && addr <= MT_IO_END) {
         switch (addr & 3) {
@@ -66,18 +73,18 @@ void mt_write(mt_machine *m, uint16_t addr, uint8_t value)
         m->chunky_cell[addr - MT_VRAM_BASE] = m->chunky;
 }
 
-void mt_key(mt_machine *m, uint8_t ascii)
+MT_HOT void mt_key(mt_machine *m, uint8_t ascii)
 {
     m->kbd_ascii = ascii & 0x7F;
     m->kbd_int = true;
 }
 
-bool mt_irq(const mt_machine *m)
+MT_HOT bool mt_irq(const mt_machine *m)
 {
     return m->kbd_int;
 }
 
-bool mt_tick(mt_machine *m, int cycles)
+MT_HOT bool mt_tick(mt_machine *m, int cycles)
 {
     if (m->nmi_countdown < 0)
         return false;
@@ -89,29 +96,34 @@ bool mt_tick(mt_machine *m, int cycles)
 }
 
 /* Ligne d'un caractère chunky : 4 bandes de 4 lignes, 2 blocs de 4 pixels par bande. */
-static uint8_t chunky_row(uint8_t code, int row)
+MT_HOT static uint8_t chunky_row(uint8_t code, int row)
 {
     static const uint8_t pattern[4] = { 0x00, 0xF0, 0x0F, 0xFF };
     return pattern[(code >> ((row / 4) * 2)) & 3];
 }
 
+MT_HOT void mt_render_line(const mt_machine *m, int y, uint8_t *bytes)
+{
+    int row = y & 15, base = (y >> 4) * MT_COLS;
+    for (int col = 0; col < MT_COLS; col++) {
+        int cell = base + col;
+        uint8_t code = m->mem[MT_VRAM_BASE + cell];
+        if (m->chunky_cell[cell])
+            bytes[col] = chunky_row(code, row);
+        else if (code < 0x80)
+            bytes[col] = m->charset[code * 16 + row];
+        else
+            bytes[col] = 0x00;          /* générateur programmable : non émulé */
+    }
+}
+
 void mt_render(const mt_machine *m, uint8_t *pixels)
 {
-    for (int cell = 0; cell < MT_COLS * MT_ROWS; cell++) {
-        uint8_t code = m->mem[MT_VRAM_BASE + cell];
-        int x0 = (cell % MT_COLS) * 8;
-        int y0 = (cell / MT_COLS) * 16;
-        for (int row = 0; row < 16; row++) {
-            uint8_t bits;
-            if (m->chunky_cell[cell])
-                bits = chunky_row(code, row);
-            else if (code < 0x80)
-                bits = m->charset[code * 16 + row];
-            else
-                bits = 0x00;            /* générateur programmable : non émulé */
-            uint8_t *p = pixels + (y0 + row) * MT_SCREEN_W + x0;
-            for (int x = 0; x < 8; x++)
-                p[x] = (bits >> (7 - x)) & 1;
-        }
+    uint8_t line[MT_COLS];
+    for (int y = 0; y < MT_SCREEN_H; y++) {
+        mt_render_line(m, y, line);
+        uint8_t *p = pixels + y * MT_SCREEN_W;
+        for (int x = 0; x < MT_SCREEN_W; x++)
+            p[x] = (line[x >> 3] >> (7 - (x & 7))) & 1;
     }
 }

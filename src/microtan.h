@@ -53,5 +53,7 @@ bool    mt_tick(mt_machine *m, int cycles);      /* avance le temps ; true si un
 
 /* Rendu 256x256, un octet par pixel (0 ou 1). */
 void    mt_render(const mt_machine *m, uint8_t *pixels);
+/* Ligne y (0-255) : 32 octets, bit 7 = pixel de gauche (utilisé par le firmware, ligne à ligne). */
+void    mt_render_line(const mt_machine *m, int y, uint8_t *bytes);
 
 #endif

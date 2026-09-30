@@ -167,6 +167,25 @@ static void test_render(void)
     CHECK(px[(15 * 16) * MT_SCREEN_W + 31 * 8 + 1] == ((charset[0x41 * 16] >> 6) & 1));
 }
 
+static void test_render_line(void)
+{
+    static uint8_t px[MT_SCREEN_W * MT_SCREEN_H];
+    uint8_t line[MT_COLS];
+    setup();
+    for (int i = 0; i < MT_VRAM_SIZE; i++) {
+        if (i == 100) (void)mt_read(&m, 0xBFF0);
+        mt_write(&m, (uint16_t)(MT_VRAM_BASE + i), (uint8_t)(i * 7));
+    }
+    mt_render(&m, px);
+    int ok = 1;
+    for (int y = 0; y < MT_SCREEN_H; y++) {
+        mt_render_line(&m, y, line);
+        for (int x = 0; x < MT_SCREEN_W; x++)
+            ok &= px[y * MT_SCREEN_W + x] == ((line[x >> 3] >> (7 - (x & 7))) & 1);
+    }
+    CHECK(ok);                                  /* mt_render = mt_render_line ligne à ligne */
+}
+
 /* Avec les vraies ROMs : vecteurs de TANBUG V3B (NMI et IRQ passent par la page zéro). */
 static void test_real_rom(void)
 {
@@ -201,6 +220,7 @@ int main(void)
     test_peek_no_side_effect();
     test_reset();
     test_render();
+    test_render_line();
     test_real_rom();
     printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

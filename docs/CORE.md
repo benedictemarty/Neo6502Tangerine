@@ -1,6 +1,7 @@
 # Cœur portable Microtan (`src/microtan.[ch]`)
 
-C99, sans dépendance : utilisé tel quel par l'exécutable PC (`host/`, à venir) et le firmware RP2040 (`pico/`, à venir).
+C11, sans dépendance : utilisé tel quel par l'exécutable PC (`host/`) et le firmware RP2040 (`pico/`,
+où `MT_PICO` place les fonctions appelées à chaque cycle en RAM).
 Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (réel ou émulé).
 
 ## API
@@ -16,6 +17,7 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
 | `mt_irq(m)` | état de la ligne IRQ |
 | `mt_tick(m, cycles)` | avance le temps ; renvoie `true` une fois quand la NMI retardée doit partir |
 | `mt_render(m, pixels)` | image 256×256, un octet (0/1) par pixel |
+| `mt_render_line(m, y, bytes)` | ligne y : 32 octets, bit 7 à gauche (rendu ligne à ligne du firmware) |
 
 ## Comportement (d'après MAME `microtan_m.cpp`, `microtan_v.cpp`, `tanbus.cpp`)
 

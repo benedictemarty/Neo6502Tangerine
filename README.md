@@ -19,7 +19,9 @@ Voir [docs/REFERENCES.md](docs/REFERENCES.md) et la décision d'architecture [do
 make references   # clone les émulateurs de référence dans references/
 make roms         # copie les ROMs dans roms/ et extrait le jeu MAME mt65
 make host         # exécutable PC (exige ~/Phosphoneo, voir docs/HOST.md)
-make test         # ROMs, cœur, mt_host, comparaison golden avec MAME (si installé)
+make pico-deps    # PicoDVI pour le firmware
+make firmware     # build/pico/microtan.uf2 pour la carte (voir docs/FIRMWARE.md)
+make test         # ROMs, cœur, clavier, mise à l'échelle, mt_host, golden MAME, co-simulation du firmware
 ```
 
 Démarrer TANBUG sur PC :
@@ -36,10 +38,12 @@ mame mt65 -rompath roms -bios tanbug3b
 
 ## Arborescence
 
-- `src/` : cœur portable de la carte Microtan (voir [docs/CORE.md](docs/CORE.md))
+- `src/` : code portable : cœur Microtan ([docs/CORE.md](docs/CORE.md)), clavier USB → ASCII, mise à l'échelle DVI
+- `pico/` : firmware RP2040 pour la carte (voir [docs/FIRMWARE.md](docs/FIRMWARE.md))
 - `host/` : exécutable PC `mt_host` (voir [docs/HOST.md](docs/HOST.md))
 - `scripts/` : récupération des références et extraction des ROMs
-- `tests/` : tests automatisés
+- `tests/` : tests automatisés, dont la co-simulation du firmware (`tests/cosim/`)
+- `tools/` : `bin2c.py` (ROMs → en-tête C)
 - `docs/` : documentation
 - `roms/` : ROMs (non versionnées, sauf `SHA1SUMS`)
 - `references/` : clones des émulateurs de référence (non versionnés)

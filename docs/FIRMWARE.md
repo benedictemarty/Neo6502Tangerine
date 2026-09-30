@@ -1,0 +1,49 @@
+# Firmware Neo6502 (`pico/`)
+
+Le W65C02S de la carte exécute TANBUG ; le RP2040 joue la carte Microtan (ADR 0001, ADR 0003).
+
+## Construire
+
+```bash
+make pico-deps      # PicoDVI (fork vsladkov, commit 7e15fb8) dans pico/lib, correctif pico-sdk 2.x
+make firmware       # build/pico/microtan.uf2 (pico-sdk 2.2.0 dans ~/pico-sdk, arm-none-eabi-gcc)
+```
+
+Options CMake : `-DMT_ROM=…` (ROM moniteur 2 Ko, défaut `roms/mt65/tanbug_orig.k3`),
+`-DMT_CHARSET=…`, `-DMT_RAM_SIZE=…` (défaut `0x400`, comme la carte seule).
+
+## Installer
+
+1. **Fermer les 4 positions du micro-interrupteur `SWITCH1`** : elles relient IRQB, RESB et NMIB du
+   65C02 aux GPIO25/26/27 (et le son). Sans cela, ni clavier ni reset.
+2. Maintenir BOOTSEL, brancher l'USB, copier `build/pico/microtan.uf2` sur le lecteur `RPI-RP2`.
+3. Écran HDMI (800×480 à 60 Hz), clavier USB (QWERTY US), UART 115200 bauds sur GPIO28/29 (messages).
+
+Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
+
+## Fonctionnement
+
+| core | Rôle |
+|---|---|
+| core0 | bus 6502 en bit-bang (`bus.h`), lots de 15 000 cycles toutes les 20 ms (750 kHz en moyenne), TinyUSB, file de touches |
+| core1 | DVI : chaque ligne rendue à la volée (`mt_render_line` + `sc_line`) puis encodée TMDS 1 bpp |
+
+- Clavier : les touches entrent dans une file de 16 ; la suivante n'est délivrée qu'après
+  l'acquittement de la précédente par TANBUG (écriture `$BFF0`). Lettres en majuscules, Maj pour
+  les minuscules, Ctrl+lettre pour les codes de contrôle, Retour arrière = `$7F`.
+- IRQ : GPIO25 suit le drapeau clavier ; NMI (`$BFF1`) : GPIO27 bas pendant 2 cycles, 8 cycles après l'écriture.
+- Reset : RESB bas pendant 16 cycles au démarrage (bus servi sans effet de bord).
+
+## Tester sans carte (`make test-cosim`)
+
+`build/mt_cosim` exécute `microtan.elf` sur libemul (émulateur RP2040, `~/loci/emul`) face au 65C02 de
+Phosphoneo (`cosim_bb.c`). Environ 190 pas ARM par cycle 6502, soit ≈ 70 000 cycles/s.
+
+| Test | Résultat |
+|---|---|
+| RAM `$0000-$03FF` après 1,5 M cycles | identique à `mt_host` (et donc à MAME) |
+| Bannière | `TANBUG` |
+| UART | message de démarrage |
+| Clavier `MFC00` | `MFC00,4C,` |
+
+Non couvert par la co-simulation : DVI (core1 non lancé), USB réel, temps réel du bit-bang.

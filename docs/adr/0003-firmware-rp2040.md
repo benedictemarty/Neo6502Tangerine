@@ -1,0 +1,39 @@
+# ADR 0003 – Firmware RP2040 : bus bit-bang, DVI 800×480, co-simulation Phosphoneo
+
+- Statut : accepté
+- Date : 2026-09-30
+
+## Contexte
+
+L'ADR 0001 fixe l'architecture : le W65C02S réel exécute TANBUG, le RP2040 joue la carte Microtan.
+Il reste à choisir comment servir le bus, comment afficher l'image 256×256, et comment tester sans carte.
+
+## Décisions
+
+1. **Bus en bit-bang GPIO sur core0** (protocole de `wdc65C02cpu.h`, zlib, utilisé par reload-emulator
+   sur Neo6502), plutôt que le programme PIO du firmware Neo6502 :
+   - un appel `mt_tick` par cycle : NMI retardée de `$BFF1` au cycle près, comme dans `mt_host` ;
+   - protocole déjà co-simulé par Phosphoneo (`cosim_bb.c`) pour les firmwares reload BBC et Oric :
+     aucune modification de Phosphoneo nécessaire ;
+   - 750 kHz est lent pour le RP2040 (≈ 390 cycles système par cycle 6502 à 295,2 MHz).
+2. **Cadence** : lots de 15 000 cycles (20 ms), échéances absolues (comme reload). Le 65C02 ne tourne
+   donc pas à 750 kHz régulier mais par rafales ; la vitesse moyenne est exacte.
+3. **DVI 800×480 à 60 Hz** (horloge 295,2 MHz, 1,20 V), le mode utilisé par reload sur Olimex, via
+   PicoDVI (fork vsladkov, BSD-3, `olimex_neo6502_cfg`) en monochrome (`DVI_MONOCHROME_TMDS`),
+   sans répétition verticale. Image : ×3 horizontalement (768 px, marge 16), plus proche voisin
+   verticalement (256 → 480 lignes : chaque ligne affichée 1 ou 2 fois). Écarté : 640×480 ×2/×1,875
+   (même non-uniformité, image plus petite) ; 256 lignes ×2 ne tiennent pas dans 480.
+4. **Fichier de carte propre** (`pico/boards/olimex_neo6502.h`) : UART0 sur GPIO28/29 (la carte `pico`
+   par défaut mettrait l'UART sur GPIO0/1, le bus de données), flash 2 Mo en lecture 03h, diviseur 8.
+5. **Co-simulation** (`tests/cosim/mt_cosim.c`) : `microtan.elf` sur libemul (`~/loci/emul`), face au
+   65C02 de Phosphoneo, via `cosim_bb.c`. Le firmware exporte `state`, `diag_layout` et
+   `kbd_raw_key_down` (mêmes conventions que reload) ; DVI, USB et core1 sont court-circuités (HLE).
+
+## Conséquences
+
+- Vérifié sans carte : RAM `$0000-$03FF` du firmware identique à `mt_host` (donc à MAME) après
+  1,5 M cycles ; frappe `MFC00` → `4C` par le chemin clavier du firmware (file → IRQ GPIO25).
+- **Non vérifié** (co-simulation HLE, carte absente) : sortie DVI réelle, clavier USB réel, marges de
+  temps du bit-bang sur le silicium, stabilité à 295,2 MHz.
+- PicoDVI demande un correctif d'une ligne pour pico-sdk 2.x (`tcr` → `dbg_tcr`), appliqué par
+  `scripts/fetch_pico_deps.sh`.

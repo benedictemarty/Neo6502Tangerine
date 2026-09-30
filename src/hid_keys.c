@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+#include "hid_keys.h"
+
+#include <stdbool.h>
+
+/* Codes HID 0x1E-0x38 (chiffres et ponctuation), sans puis avec Maj, QWERTY US. */
+static const char punct[][2] = {
+    {'1','!'}, {'2','@'}, {'3','#'}, {'4','$'}, {'5','%'}, {'6','^'}, {'7','&'}, {'8','*'},
+    {'9','('}, {'0',')'}, {0x0D,0x0D}, {0x1B,0x1B}, {0x7F,0x7F}, {0x09,0x09}, {' ',' '},
+    {'-','_'}, {'=','+'}, {'[','{'}, {']','}'}, {'\\','|'}, {0,0}, {';',':'}, {'\'','"'},
+    {'`','~'}, {',','<'}, {'.','>'}, {'/','?'},
+};
+
+int hk_to_ascii(uint8_t keycode, uint8_t modifiers)
+{
+    bool shift = modifiers & (HK_MOD_LSHIFT | HK_MOD_RSHIFT);
+    bool ctrl  = modifiers & (HK_MOD_LCTRL | HK_MOD_RCTRL);
+
+    if (keycode >= 0x04 && keycode <= 0x1D) {               /* A-Z */
+        int c = 'A' + (keycode - 0x04);
+        if (ctrl) return c & 0x1F;
+        return shift ? c | 0x20 : c;
+    }
+    if (keycode >= 0x1E && keycode <= 0x38) {
+        int c = punct[keycode - 0x1E][shift ? 1 : 0];
+        return c ? c : -1;
+    }
+    if (keycode == 0x58) return 0x0D;                       /* Entrée du pavé numérique */
+    return -1;
+}
+
+int hk_new_keys(const uint8_t prev[6], const uint8_t cur[6], uint8_t modifiers, uint8_t out[6])
+{
+    int n = 0;
+    for (int i = 0; i < 6; i++) {
+        if (cur[i] < 0x04) continue;                        /* aucune touche / erreur de roll-over */
+        bool held = false;
+        for (int j = 0; j < 6; j++)
+            if (prev[j] == cur[i]) held = true;
+        if (held) continue;
+        int c = hk_to_ascii(cur[i], modifiers);
+        if (c >= 0) out[n++] = (uint8_t)c;
+    }
+    return n;
+}
