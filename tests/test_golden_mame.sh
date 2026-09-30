@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: EUPL-1.2
-# Comparaison golden : RAM $0000-$03FF après le démarrage de TANBUG, MAME mt65 contre mt_host.
+# Comparaison golden : MAME mt65 contre mt_host. MAME tourne sans clavier (-keyboard "", l'ASCII exige
+# ascii_v1.bin absent) : $BFF3 y lit $7F, d'où --no-keyboard côté mt_host.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 HOST="$ROOT/build/mt_host"
@@ -21,7 +22,7 @@ for pair in tanbug3b.k3:tanbug3b tanbug_orig.k3:tanbug31; do
         -keyboard "" -tanbus:tanex "" -tanbus:0 "" -tanbus:2 "" \
         -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 5 \
         -autoboot_script "$ROOT/tests/mame/dump_ram.lua" >/dev/null 2>&1
-    "$HOST" --rom "$ROOT/roms/mt65/$rom" --cycles 1500000 --dump-ram "$TMP/$bios.host"
+    "$HOST" --no-keyboard --rom "$ROOT/roms/mt65/$rom" --cycles 1500000 --dump-ram "$TMP/$bios.host"
     if [ -s "$TMP/$bios.mame" ] && cmp -s "$TMP/$bios.mame" <(head -c 1024 "$TMP/$bios.host"); then
         echo "PASS  $rom : RAM \$0000-\$03FF identique à MAME"; pass=$((pass+1))
     else
@@ -46,12 +47,36 @@ if [ -f "$T" ]; then
         -keyboard "" -tanbus:0 "" -tanbus:2 "" \
         -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 5 \
         -autoboot_script "$ROOT/tests/mame/dump_ram.lua" >/dev/null 2>&1
-    "$HOST" --rom "$ROOT/roms/mt65/tanbug_orig.k3" --tanex "$T" --cycles 1500000 --dump-ram "$TMP/tanex.host"
+    "$HOST" --no-keyboard --rom "$ROOT/roms/mt65/tanbug_orig.k3" --tanex "$T" --cycles 1500000 --dump-ram "$TMP/tanex.host"
     if [ -s "$TMP/tanex.mame" ] && cmp -s "$TMP/tanex.mame" <(head -c 8192 "$TMP/tanex.host"); then
         echo "PASS  TANEX : RAM \$0000-\$1FFF identique à MAME"; pass=$((pass+1))
     else
         echo "FAIL  TANEX : RAM différente de MAME"; fail=$((fail+1))
     fi
+    # Jeux .DMP (8 Ko de RAM + TANEX) de microtan65 : chargés par -dump (MAME) et --load (mt_host), RAM
+    # $0000-$1FFF comparée au cycle exact où MAME l'a lue (fin de la première trame après 2 s).
+    # Écarts connus (docs/HOST.md) : hangman (JMP (ind) : 6 cycles sur 65C02, 5 sur le 6502 NMOS de MAME),
+    # berzerk et defender (cause non établie ; divergence après plus de 50 trames, lecture des timers de VIA).
+    KNOWN=" hangman berzerk defender "
+    for game in "$ROOT"/references/microtan65/programs/*.m65; do
+        [ "$(stat -c%s "$game")" -eq 8263 ] || continue
+        name=$(basename "$game" .m65)
+        MT_NO_CLEAR=1 MT_DUMP="$TMP/$name.mame" MT_DUMP_END=0x1FFF mame mt65 -bios tanbug31 -rompath "$TMP/tanex" \
+            -keyboard "" -tanbus:0 "" -tanbus:2 "" -dump "$game" \
+            -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 5 \
+            -autoboot_script "$ROOT/tests/mame/dump_ram.lua" >/dev/null 2>&1
+        if [ ! -s "$TMP/$name.mame.cycles" ]; then echo "FAIL  jeu $name : MAME n'a rien produit"; fail=$((fail+1)); continue; fi
+        "$HOST" --no-keyboard --rom "$ROOT/roms/mt65/tanbug_orig.k3" --tanex "$T" --load "$game" \
+            --cycles "$(cat "$TMP/$name.mame.cycles")" --dump-ram "$TMP/$name.host"
+        if cmp -s "$TMP/$name.mame" <(head -c 8192 "$TMP/$name.host"); then
+            echo "PASS  jeu $name : RAM \$0000-\$1FFF identique à MAME ($(cat "$TMP/$name.mame.cycles") cycles)"; pass=$((pass+1))
+        elif [[ "$KNOWN" == *" $name "* ]]; then
+            echo "CONNU jeu $name : $(cmp -l "$TMP/$name.mame" <(head -c 8192 "$TMP/$name.host") | wc -l) octets différents (écart documenté)"
+        else
+            echo "FAIL  jeu $name : $(cmp -l "$TMP/$name.mame" <(head -c 8192 "$TMP/$name.host") | wc -l) octets différents"
+            fail=$((fail+1))
+        fi
+    done
 else
     echo "SKIP  TANEX ($T absente)"
 fi

@@ -30,6 +30,7 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
 | `$BFF3` (+4n) | code clavier, bit 7 = IRQ en cours | désactive le chunky |
 | bus ouvert | `$FF` | ignorée |
 
+- Sans clavier (`kbd_absent`), `$BFF3` lit `$7F` (connecteur vide de MAME) ; avec clavier au repos, `$00`.
 - Chaque écriture en RAM vidéo mémorise le mode chunky courant pour la cellule.
 - Chunky : le code est découpé en 4 paires de bits (bits 0-1 en haut) ; chaque paire donne une bande
   de 4 lignes : `00` vide, `01` bloc gauche, `10` bloc droit, `11` plein.
@@ -40,7 +41,9 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
 
 - VIA 6522 avancée à chaque cycle, synchronisation des timers de MAME : interruption N + 3 cycles après
   l'écriture du compteur, relecture = cycles restants − 3 ; roue libre avec PB7 ; T2 monocoup ;
-  lignes CA1, CB1, CB2 (fronts selon le PCR) ; latches à la mise sous tension `$B5F3`/`$FFFF` (MAME).
+  lignes CA1, CB1, CB2 (fronts selon le PCR) ; latches à la mise sous tension `$B5F3`/`$FFFF` (MAME) ;
+  écrire l'ACR en roue libre relance T1 depuis son compteur (MAME).
+- Ordre dans `mt_host` et le firmware : l'accès est servi, puis `mt_tick` avance d'un cycle.
 - Port A de la VIA n° 1 : joystick, `$FF` au repos (actif bas : bouton 1, 2, gauche, haut, droite, bas
   sur les bits 2-7).
 - ACIA 6551 : statut lu `$60` (comme MAME sans périphérique série), donnée `$00`, commande et contrôle

@@ -13,6 +13,8 @@ make host
 | `--charset F` | jeu de caractères (défaut `roms/mt65/charset.rom`) |
 | `--ram N` | RAM depuis `$0000` (défaut 1024) |
 | `--tanex F` | ajoute TANEX avec la ROM `F` (14 Ko, `roms/mt65/tanex.rom`) ; RAM portée à 8 Ko |
+| `--load F` | instantané `.dmp`/`.m65` appliqué au cycle 0 à la place du reset (voir plus bas) |
+| `--no-keyboard` | pas de clavier : `$BFF3` lit `$7F` (connecteur vide de MAME) |
 | `--cycles N` | durée en cycles (750 000 = 1 s) |
 | `--type-at C:TEXTE` | frappe à partir du cycle C ; `\n` = RETURN ; une touche après acquittement du clavier et 20 000 cycles ; répétable (8 au plus) |
 | `--screen-text F` | écran 32×16 en texte (`.` non imprimable, `#` chunky) |
@@ -40,6 +42,23 @@ Exemple : `MFC00` affiche `MFC00,4C,` (octet de la ROM en `$FC00`).
 RETURN ; `PRINT 6*7` affiche ` 42`. Le test de mémoire du BASIC prend plusieurs millions de cycles : espacer
 les frappes.
 
+## Jeux (`.dmp`, `.m65`)
+
+```bash
+./build/mt_host --tanex roms/mt65/tanex.rom --load references/microtan65/programs/invaders.m65 \
+    --cycles 3000000 --screenshot invaders.pgm
+```
+
+Chargement comme MAME (`microtan_m.cpp`, `snapshot_copy`) : octets écrits par le bus, puis registres du
+6502. Conventions de MAME reprises pour la comparaison : instantané appliqué au cycle 0 sans séquence de
+reset ; premier opcode lu sans cycle (`m6502_device::state_import`) ; bits B et E de P forcés à 1.
+Écart volontaire : MAME ne saute que 4 des 16 octets d'E/S `$BFF0-$BFFF` d'un vrai `.M65` (les champs
+suivants sont décalés de 12) ; nous suivons le format documenté (16), comme l'émulateur de Geoff.
+Les `.DMP` (8 263 octets) ne sont pas concernés.
+
+Les 14 jeux `.dmp` de microtan65 se chargent et s'affichent (`make test-host`) ; `blibble.m65` demande
+de la RAM jusqu'à `$AFFF` (TANRAM, non émulée).
+
 ## Comparaison avec MAME (`make test-golden`)
 
 `tests/test_golden_mame.sh` lance MAME 0.277 (`mt65`, carte seule : `-keyboard "" -tanbus:tanex ""
@@ -50,6 +69,19 @@ octet par octet. `tests/mame/dump_ram.lua` met la RAM vidéo à zéro avant la p
 Avec TANEX (`-tanbus:0 "" -tanbus:2 ""`, TANEX gardée) : `tanex.rom` découpée sous les noms de MAME
 (`basl.j2`, `basm.h2`, `bash.d3`, `toolkit.e2`, `xbug.g2` ; notre XBUG n'a pas l'empreinte de MAME,
 simple avertissement), ROMs optionnelles remplacées par des zéros ; RAM `$0000-$1FFF` identique.
+
+MAME tourne sans clavier (`-keyboard ""`) : `$BFF3` y lit `$7F`, d'où `--no-keyboard` côté `mt_host`.
+Pour les jeux, RAM `$0000-$1FFF` comparée **au cycle exact** où MAME l'a lue (fin de la première trame
+après 2 s, 1 512 576 cycles, instant écrit par `tests/mame/dump_ram.lua`).
+
+| Jeux `.dmp` | Résultat |
+|---|---|
+| adventure, astrofighter, gobbler, hellsbells, invaders, llander, mooncresta, moonrescue, othello, slotmachine, spacerocks | **identiques** à MAME |
+| hangman (2 octets) | écart expliqué : 267 `JMP (ind)` en 2 s, 6 cycles sur le W65C02 (carte, Phosphoneo) et 5 sur le 6502 NMOS de MAME |
+| berzerk (83 octets), defender (15 octets) | écart **non expliqué** : apparaît après la trame 54 (berzerk : octet `$40`) ; ces jeux lisent les timers de la VIA ; ni opcode non documenté, ni mode décimal, ni `JMP (ind)`, ni RMW `abs,X` |
+
+Ce qui a rendu mooncresta et spacerocks identiques : `$BFF3` = `$7F` sans clavier, ordre accès puis
+avance de la VIA (la lecture d'un compteur voit les cycles écoulés), conventions d'instantané ci-dessus.
 
 Limite : MAME sans carte clavier ne permet pas de taper ; la frappe n'est vérifiée que côté `mt_host`
 (le clavier `mt009` de MAME exige `ascii_v1.bin`, non disponible).

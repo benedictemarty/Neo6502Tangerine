@@ -103,7 +103,7 @@ MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)
         }
     }
     if (addr >= MT_IO_BASE && (addr & 3) == 3)
-        return (uint8_t)(m->kbd_ascii | (m->kbd_int ? 0x80 : 0x00));
+        return (uint8_t)((m->kbd_absent ? 0x7F : m->kbd_ascii) | (m->kbd_int ? 0x80 : 0x00));
     return 0xFF;
 }
 

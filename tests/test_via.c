@@ -70,6 +70,24 @@ static void test_t1_free_run(void)
     CHECK(via_peek(&v, VIA_T1LL) == 1);
 }
 
+/* Écrire l'ACR en roue libre relance T1 depuis la valeur courante du compteur (MAME). */
+static void test_acr_restarts_t1(void)
+{
+    via_init(&v);
+    ticks(10);                                       /* T1 inactif : $FFFF - 10 */
+    CHECK(via_peek(&v, VIA_T1CL) == 0xF5 && via_peek(&v, VIA_T1CH) == 0xFF);
+    via_write(&v, VIA_ACR, 0x40);
+    CHECK(v.t1_active);
+    CHECK(via_peek(&v, VIA_T1CL) == 0xF5);           /* même valeur, désormais active */
+    ticks(0xFFF5 + 2);
+    CHECK(!(v.ifr & VIA_INT_T1));
+    ticks(1);
+    CHECK(v.ifr & VIA_INT_T1);                        /* expire après compteur + 3 cycles */
+    via_init(&v);
+    via_write(&v, VIA_ACR, 0x00);                    /* monocoup : pas de relance */
+    CHECK(!v.t1_active);
+}
+
 static void test_t2(void)
 {
     via_init(&v);
@@ -164,6 +182,7 @@ int main(void)
     test_power_on();
     test_t1_one_shot();
     test_t1_free_run();
+    test_acr_restarts_t1();
     test_t2();
     test_interrupt_registers();
     test_ports();

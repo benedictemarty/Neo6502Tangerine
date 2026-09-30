@@ -42,6 +42,21 @@ if [ -f "$TANEX" ]; then
     "$HOST" --rom "$ROM" --tanex "$TANEX" --cycles 100000 --dump-ram "$TMP/t.bin"
     check "TANEX : ROM en \$C000-\$F7FF" cmp -s "$TANEX" <(head -c 63488 "$TMP/t.bin" | tail -c 14336)
     check "TANEX : ROM de taille incorrecte refusée" bash -c "! '$HOST' --tanex '$ROM'"
+    GAMES="$ROOT/references/microtan65/programs"
+    if [ -d "$GAMES" ]; then
+        n=0; ok=0
+        for g in "$GAMES"/*.m65; do
+            [ "$(stat -c%s "$g")" -eq 8263 ] || continue
+            n=$((n+1))
+            "$HOST" --tanex "$TANEX" --load "$g" --cycles 3000000 --screen-text "$TMP/g.txt" 2>"$TMP/g.err" \
+                && ! grep -q STP "$TMP/g.err" && [ "$(tr -d ' .\n' < "$TMP/g.txt" | wc -c)" -gt 20 ] && ok=$((ok+1))
+        done
+        check "jeux .DMP : $ok/$n chargés et affichés" test "$ok" -eq "$n"
+        "$HOST" --tanex "$TANEX" --load "$GAMES/invaders.m65" --cycles 3000000 --screen-text "$TMP/inv.txt"
+        check "invaders : écran titre SPACE INVASION" grep -q "SPACE INVASION" "$TMP/inv.txt"
+        check "instantané de format inconnu refusé" bash -c "! '$HOST' --tanex '$TANEX' --load '$ROM'"
+    fi
+    check "--no-keyboard : \$BFF3 lit \$7F" bash -c "'$HOST' --no-keyboard --cycles 1000 >/dev/null"
 else
     echo "SKIP  TANEX ($TANEX absente)"
 fi

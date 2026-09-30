@@ -116,13 +116,12 @@ static void __no_inline_not_in_flash_func(run_cycles)(uint32_t n)
     for (uint32_t i = 0; i < n; i++) {
         bool rnw;
         uint16_t addr = bus_tick(&rnw);
-        if (mt_tick(&state.mt, 1)) {           /* NMI retardée de $BFF1 : front descendant, 2 cycles */
-            nmi_hold = 2;
-        }
         if (rnw)
             bus_put_data(mt_read(&state.mt, addr));
         else
             mt_write(&state.mt, addr, bus_get_data());
+        if (mt_tick(&state.mt, 1))             /* après l'accès, comme mt_host et MAME ; NMI de $BFF1 : 2 cycles */
+            nmi_hold = 2;
 
         bool irq = mt_irq(&state.mt);
         if (irq != irq_out) { irq_out = irq; bus_set_irq(irq); }

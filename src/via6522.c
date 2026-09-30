@@ -128,7 +128,15 @@ VIA_HOT void via_write(via6522 *v, uint8_t reg, uint8_t value)
         }
         break;
     case VIA_SR:  v->sr = value; v->ifr &= (uint8_t)~VIA_INT_SR; break;
-    case VIA_ACR: v->acr = value; break;
+    case VIA_ACR: {
+        uint16_t counter1 = t1_counter(v);
+        v->acr = value;
+        if (v->acr & 0x40) {                            /* roue libre : T1 relancé depuis son compteur (MAME) */
+            v->t1_left = (uint32_t)counter1 + IFR_DELAY;
+            v->t1_active = true;
+        }
+        break;
+    }
     case VIA_PCR: v->pcr = value; break;
     case VIA_IFR: v->ifr &= (uint8_t)~(value & 0x7F); break;
     default:                                            /* VIA_IER */

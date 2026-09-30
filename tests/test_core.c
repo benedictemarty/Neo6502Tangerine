@@ -86,6 +86,9 @@ static void test_keyboard(void)
     CHECK(mt_read(&m, 0xBFF3) == 'A');
     mt_key(&m, 0xC1);                         /* bit 7 ignoré */
     CHECK(mt_peek(&m, 0xBFF3) == ('A' | 0x80));
+    mt_write(&m, 0xBFF0, 0);
+    m.kbd_absent = true;                      /* connecteur vide (MAME) : $7F */
+    CHECK(mt_peek(&m, 0xBFF3) == 0x7F);
 }
 
 static void test_nmi(void)

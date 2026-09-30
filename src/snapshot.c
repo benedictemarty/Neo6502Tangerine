@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+#include "snapshot.h"
+
+size_t mt_m65_expected_size(const uint8_t *data, size_t size)
+{
+    if (size < 4) return 0;
+    size_t ramend = (size_t)data[2] | ((size_t)data[3] << 8);
+    return 2 + 2 + ramend + 1 + 16 + 16 + 16 + 1 + 1 + 16 + 16 + 64 + 7;
+}
+
+static void chunky_bits(mt_machine *m, const uint8_t *bits)
+{
+    for (int i = 0; i < MT_VRAM_SIZE; i++)
+        m->chunky_cell[i] = (bits[i / 8] >> (i & 7)) & 1;
+}
+
+static void cpu_regs(const uint8_t *b, mt_cpu_regs *r)
+{
+    r->pc = (uint16_t)(b[0] | (b[1] << 8));
+    r->p = b[2];
+    r->a = b[3];
+    r->x = b[4];
+    r->y = b[5];
+    r->s = b[6];
+}
+
+int mt_snapshot_load(mt_machine *m, const uint8_t *data, size_t size, mt_cpu_regs *regs)
+{
+    if (size == MT_DMP_SIZE) {                                 /* .DMP */
+        for (int i = 0; i < 0x2000; i++)
+            mt_write(m, (uint16_t)i, data[i]);
+        chunky_bits(m, data + 0x2000);
+        cpu_regs(data + 0x2000 + 64, regs);
+        return 0;
+    }
+    if (size < 4 || mt_m65_expected_size(data, size) != size)
+        return -1;
+    size_t ramend = (size_t)data[2] | ((size_t)data[3] << 8);  /* .M65 */
+    size_t base = 4;
+    for (size_t i = 0; i <= ramend; i++)
+        mt_write(m, (uint16_t)i, data[base + i]);
+    base += ramend + 1;
+    for (int i = 0; i < 16; i++) mt_write(m, (uint16_t)(0xBFC0 + i), data[base++]);
+    for (int i = 0; i < 16; i++) mt_write(m, (uint16_t)(0xBFE0 + i), data[base++]);
+    for (int i = 0; i < 16; i++) {                             /* $BFF0-$BFF3 seulement */
+        if (i < 4) mt_write(m, (uint16_t)(0xBFF0 + i), data[base]);
+        base++;
+    }
+    base++;                                                    /* $BC04 (son Space Invasion) : non émulé */
+    m->chunky = data[base++] != 0;
+    base += 32;                                                /* registres des deux AY8910 : non émulés */
+    chunky_bits(m, data + base);
+    base += 64;
+    cpu_regs(data + base, regs);
+    return 0;
+}

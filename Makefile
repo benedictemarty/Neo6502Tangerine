@@ -25,9 +25,9 @@ $(BUILD)/test_core: tests/test_core.c src/microtan.c src/microtan.h src/via6522.
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) -o $@ tests/test_core.c src/microtan.c src/via6522.c
 
-$(BUILD)/mt_host: host/mt_host.c src/microtan.c src/microtan.h src/via6522.c src/via6522.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
+$(BUILD)/mt_host: host/mt_host.c src/microtan.c src/microtan.h src/via6522.c src/via6522.h src/snapshot.c src/snapshot.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -I$(PHOSPHONEO)/include -o $@ host/mt_host.c src/microtan.c src/via6522.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
+	$(CC) $(CFLAGS) -I$(PHOSPHONEO)/include -o $@ host/mt_host.c src/microtan.c src/via6522.c src/snapshot.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
 
 host: $(BUILD)/mt_host
 

@@ -48,6 +48,7 @@ typedef struct {
     uint32_t ram_size;
     bool     chunky;                /* mode chunky courant */
     uint8_t  kbd_ascii;
+    bool     kbd_absent;            /* pas de clavier : $BFF3 lit $7F (connecteur vide de MAME) */
     bool     kbd_int;               /* drapeau d'interruption clavier (ligne IRQ) */
     uint8_t  keypad_col;
     int      nmi_countdown;         /* < 0 : aucune NMI en attente */

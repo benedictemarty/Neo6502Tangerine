@@ -1,11 +1,14 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
 /*
  * mt_host : Microtan 65 sur PC, headless.
+ * Chaque accès bus est servi puis le temps avance d'un cycle (VIA, NMI) : une lecture d'un compteur de
+ * VIA voit les cycles déjà écoulés, comme dans MAME.
  * CPU : cœur 65C02 de Phosphoneo (validé SingleStepTests), un accès bus par cycle.
  * Machine : cœur portable src/microtan.c.
  */
 #include "cpu/cpu65c02.h"
 #include "../src/microtan.h"
+#include "../src/snapshot.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -17,6 +20,7 @@ typedef struct {
     mt_machine  mt;
     cpu65c02_t  cpu;
     bool        nmi;            /* NMI retardée arrivée à échéance */
+    bool        free_fetch;     /* prochain accès sans avancer le temps (instantané, convention MAME) */
 } host_t;
 
 static host_t h;
@@ -24,15 +28,17 @@ static host_t h;
 static uint8_t bus_read(void *ctx, uint16_t addr)
 {
     host_t *hs = ctx;
-    if (mt_tick(&hs->mt, 1)) hs->nmi = true;
-    return mt_read(&hs->mt, addr);
+    uint8_t v = mt_read(&hs->mt, addr);
+    if (hs->free_fetch) hs->free_fetch = false;
+    else if (mt_tick(&hs->mt, 1)) hs->nmi = true;
+    return v;
 }
 
 static void bus_write(void *ctx, uint16_t addr, uint8_t value)
 {
     host_t *hs = ctx;
-    if (mt_tick(&hs->mt, 1)) hs->nmi = true;
     mt_write(&hs->mt, addr, value);
+    if (mt_tick(&hs->mt, 1)) hs->nmi = true;
 }
 
 static int load_file(const char *path, uint8_t *buf, size_t size)
@@ -72,6 +78,27 @@ static int write_pgm(const char *path)
     return fclose(f);
 }
 
+/* Instantané .dmp/.m65 : mémoire et E/S par le bus, puis registres du 6502 (comme MAME). */
+static int load_snapshot(const char *path)
+{
+    static uint8_t buf[66000];
+    FILE *f = fopen(path, "rb");
+    if (!f) { fprintf(stderr, "mt_host: impossible d'ouvrir %s\n", path); return -1; }
+    size_t n = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    size_t need = n == MT_DMP_SIZE ? 0x2000 : (size_t)(buf[2] | (buf[3] << 8)) + 1;
+    if (n >= 4 && h.mt.ram_size < need)
+        fprintf(stderr, "mt_host: %s demande %zu octets de RAM (%u présents : --tanex, --ram)\n",
+                path, need, (unsigned)h.mt.ram_size);
+    mt_cpu_regs r;
+    if (mt_snapshot_load(&h.mt, buf, n, &r)) { fprintf(stderr, "mt_host: %s : format inconnu\n", path); return -1; }
+    h.cpu.PC = r.pc; h.cpu.P = r.p | 0x30; h.cpu.A = r.a; h.cpu.X = r.x; h.cpu.Y = r.y; h.cpu.S = r.s;
+    /* MAME (m6502_device::state_import) lit le premier opcode dès que le PC est posé, sans cycle :
+     * ce premier accès ne fait pas avancer le temps. P reçoit les bits B et E (4 et 5). */
+    h.free_fetch = true;
+    return 0;
+}
+
 static void usage(void)
 {
     fprintf(stderr,
@@ -80,6 +107,8 @@ static void usage(void)
         "  --charset F        jeu de caractères 2 Ko (défaut roms/mt65/charset.rom)\n"
         "  --ram N            taille RAM en octets depuis $0000 (défaut 1024)\n"
         "  --tanex F          ajoute TANEX avec la ROM F (14 Ko, $C000-$F7FF) ; RAM portée à $2000\n"
+        "  --load F           charge un instantané .dmp/.m65 au cycle 0 (registres CPU compris, sans reset)\n"
+        "  --no-keyboard      pas de clavier : $BFF3 lit $7F (comme MAME -keyboard \"\")\n"
         "  --cycles N         cycles à exécuter (défaut 2000000)\n"
         "  --type-at C:TEXTE  frappe TEXTE à partir du cycle C (\\n = RETURN) ; répétable (8 au plus)\n"
         "  --screen-text F    écran final en texte (32x16)\n"
@@ -92,7 +121,8 @@ int main(int argc, char **argv)
 {
     const char *rom_path = "roms/mt65/tanbug_orig.k3", *cs_path = "roms/mt65/charset.rom";
     const char *text_out = NULL, *pgm_out = NULL, *trace_out = NULL, *dump_out = NULL;
-    const char *tanex_path = NULL;
+    const char *tanex_path = NULL, *load_path = NULL;
+    bool no_keyboard = false;
     const char *key_text[8];
     uint64_t key_at[8];
     int key_n = 0;
@@ -101,11 +131,13 @@ int main(int argc, char **argv)
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
+        if (!strcmp(a, "--no-keyboard")) { no_keyboard = true; continue; }
         if (!v && strcmp(a, "--help") != 0) { usage(); return 2; }
         if      (!strcmp(a, "--rom"))         rom_path = v;
         else if (!strcmp(a, "--charset"))     cs_path = v;
         else if (!strcmp(a, "--ram"))         ram = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--tanex"))       tanex_path = v;
+        else if (!strcmp(a, "--load"))        load_path = v;
         else if (!strcmp(a, "--cycles"))      cycles = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--screen-text")) text_out = v;
         else if (!strcmp(a, "--screenshot"))  pgm_out = v;
@@ -125,6 +157,7 @@ int main(int argc, char **argv)
     if (load_file(rom_path, rom, sizeof rom) || load_file(cs_path, cs, sizeof cs))
         return 1;
     mt_init(&h.mt, rom, cs, ram);
+    h.mt.kbd_absent = no_keyboard;
     if (tanex_path) {
         static uint8_t trom[MT_TANEX_ROM_SIZE];
         if (load_file(tanex_path, trom, sizeof trom))
@@ -132,7 +165,13 @@ int main(int argc, char **argv)
         mt_enable_tanex(&h.mt, trom);
     }
     cpu_init(&h.cpu, bus_read, bus_write, &h);
-    cpu_reset(&h.cpu);
+    /* Instantané : appliqué au cycle 0 à la place de la séquence de reset, comme MAME (délai nul). */
+    if (load_path) {
+        if (load_snapshot(load_path))
+            return 1;
+    } else {
+        cpu_reset(&h.cpu);
+    }
 
     FILE *trace = trace_out ? fopen(trace_out, "w") : NULL;
     /* Frappes dans l'ordre de leur cycle de départ. */
