@@ -3,7 +3,11 @@
  * mt_cosim : le firmware RP2040 (pico/microtan.elf) exécuté sur libemul (émulateur RP2040),
  * face au cœur 65C02 de Phosphoneo, à travers le bus bit-bang (cosim_bb de Phosphoneo).
  *
- *   mt_cosim microtan.elf CYCLES [--type-at C:TEXTE] [--dump-ram F] [--screen-text F]
+ *   mt_cosim microtan.elf CYCLES [--type-at C:TEXTE] [--hid-at C:CODE] [--dump-ram F] [--screen-text F]
+ *
+ * RESET suit le niveau de la broche (GPIO26), comme un vrai 65C02 : tant qu'elle est basse, des cycles
+ * de bus sont produits sans exécuter d'instruction ; le 6502 démarre à sa remontée.
+ * --hid-at C:CODE : touche USB brute (hexadécimal, ex. 3A = F1) appuyée puis relâchée au cycle C.
  *
  * La RAM 6502 est lue dans la SRAM émulée (state + diag_layout[0], exportés par le firmware) ;
  * --dump-ram écrit $0000-$1FFF.
@@ -14,6 +18,9 @@
 
 #include "cpu/cpu65c02.h"
 #include "neo/cosim_bb.h"
+#include "pio.h"
+
+#define PIN_RESET_BIT (1u << 26)
 
 #define KEY_INTERVAL 25000      /* le firmware délivre les touches une à une (file de 16) */
 
@@ -29,9 +36,16 @@ int main(int argc, char **argv)
     }
     const char *elf = argv[1], *keys = NULL, *dump = NULL, *text = NULL;
     unsigned long long cycles = strtoull(argv[2], NULL, 0), keys_at = 0;
+    unsigned long long hid_at[8]; unsigned hid_code[8]; int hid_n = 0, hid_i = 0;
     for (int i = 3; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--dump-ram")) dump = argv[i + 1];
         else if (!strcmp(argv[i], "--screen-text")) text = argv[i + 1];
+        else if (!strcmp(argv[i], "--hid-at") && hid_n < 8) {
+            char *end;
+            hid_at[hid_n] = strtoull(argv[i + 1], &end, 0);
+            if (*end != ':') return 2;
+            hid_code[hid_n++] = (unsigned)strtoul(end + 1, NULL, 16);
+        }
         else if (!strcmp(argv[i], "--type-at")) {
             char *end;
             keys_at = strtoull(argv[i + 1], &end, 0);
@@ -46,7 +60,13 @@ int main(int argc, char **argv)
     cpu_reset(&cpu);
 
     unsigned long long next_key = keys_at;
+    int held = 0;
     while (cpu.cycles < cycles) {
+        if (hid_i < hid_n && cpu.cycles >= hid_at[hid_i]) {
+            cosim_bb_key((uint8_t)hid_code[hid_i], 1);
+            cosim_bb_key((uint8_t)hid_code[hid_i], 0);
+            hid_i++;
+        }
         if (keys && *keys && cpu.cycles >= next_key) {
             int c = *keys++;
             if (c == '\\' && *keys == 'n') { c = '\r'; keys++; }
@@ -55,7 +75,15 @@ int main(int argc, char **argv)
             cosim_bb_key_ascii(c, 0);
             next_key = cpu.cycles + KEY_INTERVAL;
         }
-        if (cosim_bb_take_reset()) cpu_reset(&cpu);
+        if (!(pio_gpio_get_out() & PIN_RESET_BIT)) {            /* RESET bas : 6502 arrêté, horloge servie */
+            (void)cosim_bb_read(0xFFFF);
+            (void)cosim_bb_take_reset();
+            cpu.cycles++;
+            held = 1;
+            continue;
+        }
+        if (held) { held = 0; cpu_reset(&cpu); }                /* RESET relâché : séquence de reset */
+        (void)cosim_bb_take_reset();
         if (cosim_bb_take_nmi()) cpu_trigger_nmi(&cpu);
         cpu_set_irq(&cpu, cosim_bb_irq_line());
         if (cpu_step(&cpu) == 0) cpu.cycles++;

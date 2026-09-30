@@ -21,9 +21,9 @@ references:
 roms:
 	./scripts/extract_roms.sh
 
-$(BUILD)/test_core: tests/test_core.c src/microtan.c src/microtan.h src/via6522.c src/via6522.h
+$(BUILD)/test_core: tests/test_core.c src/microtan.c src/microtan.h src/via6522.c src/via6522.h src/snapshot.c src/snapshot.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ tests/test_core.c src/microtan.c src/via6522.c
+	$(CC) $(CFLAGS) -o $@ tests/test_core.c src/microtan.c src/via6522.c src/snapshot.c
 
 $(BUILD)/mt_host: host/mt_host.c src/microtan.c src/microtan.h src/via6522.c src/via6522.h src/snapshot.c src/snapshot.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
 	@mkdir -p $(BUILD)

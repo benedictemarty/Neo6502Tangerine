@@ -27,6 +27,9 @@ void mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint32_t
 
 void mt_reset(mt_machine *m)
 {
+    m->boot_vector = -1;
+    m->boot_exit = -1;
+    m->boot_code = NULL;
     m->chunky = false;
     m->kbd_int = false;
     m->nmi_countdown = -1;
@@ -88,6 +91,12 @@ MT_HOT static bool is_ram(const mt_machine *m, uint16_t addr)
 
 MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)
 {
+    if (m->boot_code) {
+        if (m->boot_vector >= 0 && (addr == 0xFFFC || addr == 0xFFFD))
+            return (uint8_t)(addr == 0xFFFC ? m->boot_vector : m->boot_vector >> 8);
+        if (addr >= m->boot_base && addr < m->boot_base + m->boot_len)
+            return m->boot_code[addr - m->boot_base];
+    }
     if (addr >= MT_ROM_BASE)
         return m->rom[addr - MT_ROM_BASE];
     if (is_ram(m, addr))
@@ -109,6 +118,18 @@ MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)
 
 MT_HOT uint8_t mt_read(mt_machine *m, uint16_t addr)
 {
+    if (m->boot_code) {
+        if (addr == 0xFFFD && m->boot_vector >= 0) {               /* vecteur servi une fois */
+            uint8_t hi = (uint8_t)(m->boot_vector >> 8);
+            m->boot_vector = -1;
+            return hi;
+        }
+        if ((int32_t)addr == m->boot_exit) {                       /* l'amorce saute au jeu */
+            m->mem[m->boot_restore_addr] = m->boot_restore_val;
+            m->boot_code = NULL;
+            m->boot_exit = -1;
+        }
+    }
     switch (tanex_io(m, addr)) {
     case 0: return via_read(&m->via[0], (uint8_t)addr);
     case 2: return via_read(&m->via[1], (uint8_t)addr);

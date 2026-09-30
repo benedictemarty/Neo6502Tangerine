@@ -6,6 +6,7 @@
 #include "hid_keys.h"
 
 extern void kbd_raw_key_down(int code);
+extern bool hid_raw_key_down(uint8_t keycode);     /* true : touche prise par le firmware (menu, reset) */
 
 static uint8_t prev_keys[CFG_TUH_DEVICE_MAX + 1][CFG_TUH_HID][6];
 
@@ -31,10 +32,15 @@ void tuh_hid_report_received_cb(uint8_t dev_addr, uint8_t instance, uint8_t cons
     if (tuh_hid_interface_protocol(dev_addr, instance) == HID_ITF_PROTOCOL_KEYBOARD &&
         len >= sizeof(hid_keyboard_report_t) && dev_addr <= CFG_TUH_DEVICE_MAX && instance < CFG_TUH_HID) {
         const hid_keyboard_report_t *r = (const hid_keyboard_report_t *)report;
-        uint8_t codes[6];
-        int n = hk_new_keys(prev_keys[dev_addr][instance], r->keycode, r->modifier, codes);
-        for (int i = 0; i < n; i++)
-            kbd_raw_key_down(codes[i]);
+        uint8_t raw[6];
+        int n = hk_new_raw(prev_keys[dev_addr][instance], r->keycode, raw);
+        for (int i = 0; i < n; i++) {
+            if (hid_raw_key_down(raw[i]))
+                continue;
+            int c = hk_to_ascii(raw[i], r->modifier);
+            if (c >= 0)
+                kbd_raw_key_down(c);
+        }
         memcpy(prev_keys[dev_addr][instance], r->keycode, 6);
     }
     tuh_hid_receive_report(dev_addr, instance);

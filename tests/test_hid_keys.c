@@ -39,6 +39,12 @@ int main(void)
     CHECK(hk_new_keys(ab, none, 0, out) == 0);              /* relâchement */
     CHECK(hk_new_keys(none, rollover, 0, out) == 0);        /* erreur de roll-over ignorée */
 
+    uint8_t f1[6] = {HK_F1, 0x04, 0, 0, 0, 0};
+    CHECK(hk_new_raw(none, f1, out) == 2 && out[0] == HK_F1 && out[1] == 0x04);
+    CHECK(hk_new_raw(f1, f1, out) == 0);
+    CHECK(hk_new_raw(none, rollover, out) == 0);
+    CHECK(hk_to_ascii(HK_F12, 0) == -1 && hk_to_ascii(HK_ESC, 0) == 0x1B);
+
     printf("---- hid_keys : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

@@ -36,7 +36,8 @@ pour le jour où ils passeront au SDK 2.x :
 
 Options CMake : `-DMT_ROM=…` (ROM moniteur 2 Ko, défaut `roms/mt65/tanbug_orig.k3`),
 `-DMT_CHARSET=…`, `-DMT_RAM_SIZE=…` (défaut `0x400`), `-DMT_TANEX=ON|OFF` (défaut `ON` : BASIC, XBUG,
-VIA, RAM jusqu'à `$1FFF`), `-DMT_TANEX_ROM=…` (défaut `roms/mt65/tanex.rom`).
+VIA, RAM jusqu'à `$1FFF`), `-DMT_TANEX_ROM=…` (défaut `roms/mt65/tanex.rom`), `-DMT_GAMES_DIR=…` (jeux intégrés, défaut
+`references/microtan65/programs`, non versionnés).
 
 ## Installer
 
@@ -57,6 +58,11 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 - Clavier : les touches entrent dans une file de 16 ; la suivante n'est délivrée qu'après
   l'acquittement de la précédente par TANBUG (écriture `$BFF0`). Lettres en majuscules, Maj pour
   les minuscules, Ctrl+lettre pour les codes de contrôle, Retour arrière = `$7F`.
+- **F1** : menu des jeux intégrés (`.dmp` de `MT_GAMES_DIR`, 14 au plus, lettres A à N) ; le 6502 est
+  tenu en reset (horloge maintenue) tant que le menu est affiché. Une lettre charge le jeu : RAM, puis
+  amorce en `$BF00` (vecteur de reset détourné : LDX/TXS/LDA/PHA/LDA/LDX/LDY/PLP/JMP, `snapshot.h`), puis
+  reset relâché ; l'octet de pile écrasé par PHA est rétabli quand le 6502 atteint le PC du jeu.
+  **Échap** ou **F1** : retour à TANBUG (reset, RAM conservée). **F12** : reset à tout moment.
 - IRQ : GPIO25 suit le drapeau clavier ; NMI (`$BFF1`) : GPIO27 bas pendant 2 cycles, 8 cycles après l'écriture.
 - Reset : RESB bas pendant 16 cycles au démarrage (bus servi sans effet de bord).
 

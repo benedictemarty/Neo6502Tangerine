@@ -48,6 +48,7 @@ static inline void bus_init(void)
 }
 
 static inline void bus_release_reset(void) { gpio_put(PIN_RESET, 1); }
+static inline void bus_hold_reset(void)    { gpio_put(PIN_RESET, 0); }
 
 /* Début de cycle : adresse et sens (true = lecture par le 65C02). */
 static inline uint16_t bus_tick(bool *rnw)

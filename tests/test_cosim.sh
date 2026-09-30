@@ -25,5 +25,19 @@ check "firmware : message de démarrage sur l'UART (TANEX)" grep -q "Microtan 65
 "$COSIM" "$ELF" 3000000 --type-at '1500000:MFC00\n' --screen-text "$TMP/m.txt" 2>/dev/null
 check "firmware : clavier (file, IRQ GPIO25) -> MFC00,4C," grep -q "^MFC00,4C," "$TMP/m.txt"
 
+# Menu des jeux (F1 = code HID 3A), jeu H (Invaders) démarré par l'amorce, Échap (29) -> TANBUG.
+# Nécessite des jeux intégrés au firmware (references/microtan65/programs).
+if grep -q "MT_GAME_COUNT 14" "$ROOT/build/pico/mt_games.h" 2>/dev/null; then
+    "$COSIM" "$ELF" 1700000 --hid-at 1500000:3A --screen-text "$TMP/menu.txt" 2>/dev/null
+    check "firmware : F1 ouvre le menu des 14 jeux" bash -c "grep -q '^JEUX MICROTAN' '$TMP/menu.txt' && grep -q '^ N  SPACEROCKS' '$TMP/menu.txt'"
+    "$COSIM" "$ELF" 4500000 --hid-at 1500000:3A --type-at 1600000:H --screen-text "$TMP/inv.txt" 2>"$TMP/inv.log"
+    check "firmware : jeu H démarré par l'amorce (SPACE INVASION)" grep -q "SPACE INVASION" "$TMP/inv.txt"
+    check "firmware : UART « jeu INVADERS »" grep -q "^jeu INVADERS" "$TMP/inv.log"
+    "$COSIM" "$ELF" 2200000 --hid-at 1500000:3A --hid-at 1600000:29 --screen-text "$TMP/esc.txt" 2>/dev/null
+    check "firmware : Échap quitte le menu vers TANBUG" grep -qx "TANBUG *" "$TMP/esc.txt"
+else
+    echo "SKIP  menu des jeux (firmware construit sans les 14 jeux)"
+fi
+
 echo "---- co-simulation : $pass réussi(s), $fail échec(s)"
 [ "$fail" -eq 0 ]

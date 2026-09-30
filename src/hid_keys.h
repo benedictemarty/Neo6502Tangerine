@@ -26,4 +26,11 @@ int hk_to_ascii(uint8_t keycode, uint8_t modifiers);
  */
 int hk_new_keys(const uint8_t prev[6], const uint8_t cur[6], uint8_t modifiers, uint8_t out[6]);
 
+/* Codes HID nouvellement enfoncés (touches de fonction comprises) ; renvoie leur nombre. */
+int hk_new_raw(const uint8_t prev[6], const uint8_t cur[6], uint8_t out[6]);
+
+#define HK_F1  0x3A
+#define HK_F12 0x45
+#define HK_ESC 0x29
+
 #endif

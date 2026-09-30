@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
 /* Tests unitaires du cœur Microtan (src/microtan.c). */
 #include "../src/microtan.h"
+#include "../src/snapshot.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -230,6 +231,32 @@ static void test_tanex(void)
     CHECK(mt_read(&m, 0x1FFF) == 0x42);                 /* RAM conservée */
 }
 
+static void test_boot_stub(void)
+{
+    static uint8_t code[MT_BOOT_LEN];
+    setup();
+    mt_write(&m, 0x01F0, 0x5A);                          /* octet de pile que PHA écrasera */
+    mt_cpu_regs r = { .pc = 0x0234, .p = 0x01, .a = 0x11, .x = 0x22, .y = 0x33, .s = 0xF0 };
+    mt_snapshot_arm_boot(&m, &r, code);
+    CHECK(mt_peek(&m, 0xFFFC) == 0x00 && mt_peek(&m, 0xFFFD) == 0xBF);   /* vecteur détourné */
+    CHECK(mt_peek(&m, 0xBF00) == 0xA2 && mt_peek(&m, 0xBF01) == 0xF0);   /* LDX #S */
+    CHECK(mt_peek(&m, 0xBF04) == 0x31);                                  /* P | B | E */
+    CHECK(mt_peek(&m, 0xBF0E) == 0x34 && mt_peek(&m, 0xBF0F) == 0x02);   /* JMP $0234 */
+    CHECK(mt_read(&m, 0xFFFC) == 0x00);
+    CHECK(mt_read(&m, 0xFFFD) == 0xBF);                  /* octet fort servi avant désarmement */
+    CHECK(mt_peek(&m, 0xFFFC) == rom[0x7FC]);            /* vecteur servi une seule fois */
+    CHECK(mt_peek(&m, 0xBF00) == 0xA2);                  /* amorce toujours là */
+    mt_write(&m, 0x01F0, 0x31);                          /* PHA de l'amorce */
+    (void)mt_read(&m, 0x0233);
+    CHECK(mt_peek(&m, 0xBF00) == 0xA2);                  /* $0233 n'est pas PC : amorce active */
+    (void)mt_read(&m, 0x0234);                           /* le 6502 atteint PC */
+    CHECK(mt_peek(&m, 0xBF00) == 0xFF);                  /* amorce retirée (bus ouvert) */
+    CHECK(mt_peek(&m, 0x01F0) == 0x5A);                  /* octet de pile restauré */
+    mt_snapshot_arm_boot(&m, &r, code);
+    mt_reset(&m);
+    CHECK(mt_peek(&m, 0xFFFC) == rom[0x7FC]);            /* un reset désarme l'amorce */
+}
+
 /* Avec les vraies ROMs : vecteurs de TANBUG V3B (NMI et IRQ passent par la page zéro). */
 static void test_real_rom(void)
 {
@@ -266,6 +293,7 @@ int main(void)
     test_render();
     test_render_line();
     test_tanex();
+    test_boot_stub();
     test_real_rom();
     printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

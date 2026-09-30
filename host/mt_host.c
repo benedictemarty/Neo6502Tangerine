@@ -79,8 +79,9 @@ static int write_pgm(const char *path)
 }
 
 /* Instantané .dmp/.m65 : mémoire et E/S par le bus, puis registres du 6502 (comme MAME). */
-static int load_snapshot(const char *path)
+static int load_snapshot(const char *path, bool boot)
 {
+    static uint8_t stub[MT_BOOT_LEN];
     static uint8_t buf[66000];
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "mt_host: impossible d'ouvrir %s\n", path); return -1; }
@@ -92,6 +93,10 @@ static int load_snapshot(const char *path)
                 path, need, (unsigned)h.mt.ram_size);
     mt_cpu_regs r;
     if (mt_snapshot_load(&h.mt, buf, n, &r)) { fprintf(stderr, "mt_host: %s : format inconnu\n", path); return -1; }
+    if (boot) {                                   /* comme le firmware : amorce puis reset du 6502 */
+        mt_snapshot_arm_boot(&h.mt, &r, stub);
+        return 0;
+    }
     h.cpu.PC = r.pc; h.cpu.P = r.p | 0x30; h.cpu.A = r.a; h.cpu.X = r.x; h.cpu.Y = r.y; h.cpu.S = r.s;
     /* MAME (m6502_device::state_import) lit le premier opcode dès que le PC est posé, sans cycle :
      * ce premier accès ne fait pas avancer le temps. P reçoit les bits B et E (4 et 5). */
@@ -109,6 +114,7 @@ static void usage(void)
         "  --tanex F          ajoute TANEX avec la ROM F (14 Ko, $C000-$F7FF) ; RAM portée à $2000\n"
         "  --load F           charge un instantané .dmp/.m65 au cycle 0 (registres CPU compris, sans reset)\n"
         "  --no-keyboard      pas de clavier : $BFF3 lit $7F (comme MAME -keyboard \"\")\n"
+        "  --load-boot F      instantané démarré comme sur la carte : reset puis amorce en $BF00\n"
         "  --cycles N         cycles à exécuter (défaut 2000000)\n"
         "  --type-at C:TEXTE  frappe TEXTE à partir du cycle C (\\n = RETURN) ; répétable (8 au plus)\n"
         "  --screen-text F    écran final en texte (32x16)\n"
@@ -121,7 +127,7 @@ int main(int argc, char **argv)
 {
     const char *rom_path = "roms/mt65/tanbug_orig.k3", *cs_path = "roms/mt65/charset.rom";
     const char *text_out = NULL, *pgm_out = NULL, *trace_out = NULL, *dump_out = NULL;
-    const char *tanex_path = NULL, *load_path = NULL;
+    const char *tanex_path = NULL, *load_path = NULL, *boot_path = NULL;
     bool no_keyboard = false;
     const char *key_text[8];
     uint64_t key_at[8];
@@ -138,6 +144,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--ram"))         ram = (uint32_t)strtoul(v, NULL, 0);
         else if (!strcmp(a, "--tanex"))       tanex_path = v;
         else if (!strcmp(a, "--load"))        load_path = v;
+        else if (!strcmp(a, "--load-boot"))   boot_path = v;
         else if (!strcmp(a, "--cycles"))      cycles = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--screen-text")) text_out = v;
         else if (!strcmp(a, "--screenshot"))  pgm_out = v;
@@ -167,9 +174,11 @@ int main(int argc, char **argv)
     cpu_init(&h.cpu, bus_read, bus_write, &h);
     /* Instantané : appliqué au cycle 0 à la place de la séquence de reset, comme MAME (délai nul). */
     if (load_path) {
-        if (load_snapshot(load_path))
+        if (load_snapshot(load_path, false))
             return 1;
     } else {
+        if (boot_path && load_snapshot(boot_path, true))
+            return 1;
         cpu_reset(&h.cpu);
     }
 

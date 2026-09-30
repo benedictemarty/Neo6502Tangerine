@@ -43,3 +43,16 @@ int hk_new_keys(const uint8_t prev[6], const uint8_t cur[6], uint8_t modifiers, 
     }
     return n;
 }
+
+int hk_new_raw(const uint8_t prev[6], const uint8_t cur[6], uint8_t out[6])
+{
+    int n = 0;
+    for (int i = 0; i < 6; i++) {
+        if (cur[i] < 0x04) continue;
+        bool held = false;
+        for (int j = 0; j < 6; j++)
+            if (prev[j] == cur[i]) held = true;
+        if (!held) out[n++] = cur[i];
+    }
+    return n;
+}

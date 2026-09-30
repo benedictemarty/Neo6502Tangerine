@@ -54,3 +54,27 @@ int mt_snapshot_load(mt_machine *m, const uint8_t *data, size_t size, mt_cpu_reg
     cpu_regs(data + base, regs);
     return 0;
 }
+
+void mt_snapshot_arm_boot(mt_machine *m, const mt_cpu_regs *r, uint8_t *code)
+{
+    const uint8_t stub[MT_BOOT_LEN] = {
+        0xA2, r->s,                     /* LDX #S */
+        0x9A,                           /* TXS    */
+        0xA9, (uint8_t)(r->p | 0x30),   /* LDA #P */
+        0x48,                           /* PHA    */
+        0xA9, r->a,                     /* LDA #A */
+        0xA2, r->x,                     /* LDX #X */
+        0xA0, r->y,                     /* LDY #Y */
+        0x28,                           /* PLP    */
+        0x4C, (uint8_t)r->pc, (uint8_t)(r->pc >> 8),   /* JMP PC */
+        0xEA,
+    };
+    for (int i = 0; i < MT_BOOT_LEN; i++) code[i] = stub[i];
+    m->boot_code = code;
+    m->boot_base = MT_BOOT_BASE;
+    m->boot_len = MT_BOOT_LEN;
+    m->boot_vector = MT_BOOT_BASE;
+    m->boot_exit = r->pc;
+    m->boot_restore_addr = (uint16_t)(0x100 + r->s);
+    m->boot_restore_val = m->mem[0x100 + r->s];
+}

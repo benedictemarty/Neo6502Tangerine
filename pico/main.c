@@ -24,8 +24,11 @@
 
 #include "bus.h"
 #include "microtan.h"
+#include "mt_games.h"
 #include "mt_roms.h"
 #include "scale.h"
+#include "snapshot.h"
+#include "hid_keys.h"
 
 #ifndef MT_RAM_SIZE
 #define MT_RAM_SIZE 0x400
@@ -53,8 +56,30 @@ volatile uint32_t diag_layout[2] = { offsetof(state_t, mt) + offsetof(mt_machine
 static volatile uint8_t key_fifo[16];
 static volatile uint32_t key_head, key_tail;
 
+/* ---- Menu des jeux (F1) et reset (F12) : demandes posées par les rappels clavier, servies entre deux lots ---- */
+
+static volatile bool req_menu, req_reset, req_leave;
+static volatile int req_game = -1;
+static bool menu_open;                          /* 6502 tenu en reset pendant le menu */
+static uint8_t boot_stub[MT_BOOT_LEN];
+
+bool hid_raw_key_down(uint8_t keycode)
+{
+    if (keycode == HK_F1)  { if (menu_open) req_leave = true; else req_menu = true; return true; }
+    if (keycode == HK_F12) { req_reset = true; return true; }
+    if (menu_open && keycode == HK_ESC) { req_leave = true; return true; }
+    return false;
+}
+
+void hid_raw_key_up(uint8_t keycode) { (void)keycode; }
+
 void kbd_raw_key_down(int code)
 {
+    if (menu_open) {                            /* A, B, C… : jeu choisi */
+        int i = (code & 0x5F) - 'A';
+        if (i >= 0 && i < MT_GAME_COUNT) req_game = i;
+        return;
+    }
     if (code < 0 || code > 0x7F || key_tail - key_head >= sizeof key_fifo) return;
     key_fifo[key_tail % sizeof key_fifo] = (uint8_t)code;
     key_tail++;
@@ -131,16 +156,75 @@ static void __no_inline_not_in_flash_func(run_cycles)(uint32_t n)
     }
 }
 
-/* Reset du 65C02 : RESB bas pendant quelques cycles d'horloge, bus servi sans effet de bord. */
-static void cpu_reset(void)
+/* Cycles 6502 avec RESB bas : bus servi sans effet de bord (le 65C02 ne fait rien). */
+static void __not_in_flash_func(held_cycles)(uint32_t n)
 {
-    for (int i = 0; i < RESET_CYCLES; i++) {
+    for (uint32_t i = 0; i < n; i++) {
         bool rnw;
         uint16_t addr = bus_tick(&rnw);
         if (rnw) bus_put_data(mt_peek(&state.mt, addr));
         else (void)bus_get_data();
     }
+}
+
+/* Reset du 65C02 : RESB bas pendant quelques cycles, puis relâché ; il lit ensuite le vecteur $FFFC. */
+static void cpu_reset(void)
+{
+    bus_hold_reset();
+    held_cycles(RESET_CYCLES);
     bus_release_reset();
+}
+
+/* Écran du menu, dessiné dans la RAM vidéo du Microtan (32 x 16). */
+static void menu_text(int row, const char *text)
+{
+    for (int c = 0; c < MT_COLS; c++) {
+        char ch = *text ? *text++ : ' ';
+        state.mt.mem[MT_VRAM_BASE + row * MT_COLS + c] = (uint8_t)ch;
+        state.mt.chunky_cell[row * MT_COLS + c] = 0;
+    }
+}
+
+static void menu_draw(void)
+{
+    char line[40];
+    menu_text(0, MT_GAME_COUNT ? "JEUX MICROTAN     ECHAP:TANBUG" : "AUCUN JEU INTEGRE ECHAP:TANBUG");
+    for (int i = 0; i < MT_ROWS - 2; i++) {
+        if (i < MT_GAME_COUNT) snprintf(line, sizeof line, " %c  %s", 'A' + i, mt_games[i].name);
+        else line[0] = 0;
+        menu_text(1 + i, line);
+    }
+    menu_text(MT_ROWS - 1, "F1:RETOUR  F12:RESET");
+}
+
+static void requests_service(void)
+{
+    if (req_reset) {                            /* F12 : reset du Microtan, RAM conservée */
+        req_reset = false; req_leave = false; req_game = -1; menu_open = false;
+        mt_reset(&state.mt);
+        cpu_reset();
+    }
+    if (req_menu && !menu_open) {               /* F1 : le 6502 est tenu en reset, le menu s'affiche */
+        req_menu = false;
+        menu_open = true;
+        bus_hold_reset();
+        menu_draw();
+    }
+    if (menu_open && req_game >= 0) {           /* jeu : RAM chargée, amorce armée, reset relâché */
+        int i = req_game;
+        mt_cpu_regs r;
+        req_game = -1; menu_open = false; req_leave = false;
+        mt_reset(&state.mt);
+        if (mt_snapshot_load(&state.mt, mt_games[i].data, mt_games[i].size, &r) == 0)
+            mt_snapshot_arm_boot(&state.mt, &r, boot_stub);
+        printf("jeu %s\n", mt_games[i].name);
+        bus_release_reset();
+    }
+    if (menu_open && req_leave) {               /* Échap : retour à TANBUG, RAM conservée */
+        req_leave = false; menu_open = false;
+        mt_reset(&state.mt);
+        bus_release_reset();
+    }
 }
 
 int main(void)
@@ -171,8 +255,10 @@ int main(void)
 
     uint32_t deadline = time_us_32();
     for (;;) {
-        run_cycles(BATCH_CYCLES);
+        if (menu_open) held_cycles(BATCH_CYCLES);   /* horloge maintenue, 6502 en reset */
+        else run_cycles(BATCH_CYCLES);
         tuh_task();
+        requests_service();
         key_service();
         /* Échéances absolues : un lot en retard est rattrapé ; au-delà de 5 lots, on repart de maintenant. */
         deadline += BATCH_US;

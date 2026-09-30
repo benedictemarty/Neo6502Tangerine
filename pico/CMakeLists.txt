@@ -30,6 +30,8 @@ set(MT_ROM ${MT_ROOT}/roms/mt65/tanbug_orig.k3 CACHE FILEPATH "ROM moniteur 2 Ko
 set(MT_CHARSET ${MT_ROOT}/roms/mt65/charset.rom CACHE FILEPATH "Jeu de caractères 2 Ko")
 set(MT_RAM_SIZE 0x400 CACHE STRING "RAM depuis $0000 (TANEX la porte à $2000 au moins)")
 option(MT_TANEX "Carte TANEX (BASIC, XBUG, VIA, RAM jusqu'à $1FFF)" ON)
+# Jeux .dmp intégrés au firmware (menu F1) ; non versionnés (references/, scripts/fetch_references.sh).
+set(MT_GAMES_DIR ${MT_ROOT}/references/microtan65/programs CACHE PATH "Dossier des jeux .dmp/.m65 à intégrer")
 set(MT_TANEX_ROM ${MT_ROOT}/roms/mt65/tanex.rom CACHE FILEPATH "ROM TANEX 14 Ko ($C000-$F7FF)")
 
 if (NOT EXISTS ${PICODVI_PATH}/software/libdvi/CMakeLists.txt)
@@ -50,6 +52,13 @@ add_custom_command(
     DEPENDS ${MT_ROOT}/tools/bin2c.py ${MT_ROM_DEPS}
     COMMENT "ROMs -> mt_roms.h")
 
+file(GLOB MT_GAME_FILES ${MT_GAMES_DIR}/*.m65 ${MT_GAMES_DIR}/*.dmp)
+add_custom_command(
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/mt_games.h
+    COMMAND Python3::Interpreter ${MT_ROOT}/tools/games2c.py ${CMAKE_CURRENT_BINARY_DIR}/mt_games.h ${MT_GAMES_DIR} 14
+    DEPENDS ${MT_ROOT}/tools/games2c.py ${MT_GAME_FILES}
+    COMMENT "Jeux -> mt_games.h")
+
 add_executable(microtan
     main.c
     usb_kbd.c
@@ -57,7 +66,9 @@ add_executable(microtan
     ${MT_ROOT}/src/via6522.c
     ${MT_ROOT}/src/hid_keys.c
     ${MT_ROOT}/src/scale.c
-    ${CMAKE_CURRENT_BINARY_DIR}/mt_roms.h)
+    ${MT_ROOT}/src/snapshot.c
+    ${CMAKE_CURRENT_BINARY_DIR}/mt_roms.h
+    ${CMAKE_CURRENT_BINARY_DIR}/mt_games.h)
 
 target_include_directories(microtan PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
@@ -75,7 +86,7 @@ target_compile_definitions(microtan PRIVATE
     $<$<BOOL:${MT_TANEX}>:MT_TANEX=1>)
 
 # Avertissements bloquants pour notre code seulement (pas pour PicoDVI ni le SDK).
-set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
+set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 
 target_link_libraries(microtan

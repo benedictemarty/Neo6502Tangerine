@@ -56,6 +56,14 @@ typedef struct {
     uint8_t  tanex_rom[MT_TANEX_ROM_SIZE];
     via6522  via[2];                /* VIA n° 1 ($BFC0), n° 2 ($BFE0) */
     uint8_t  acia_command, acia_control;
+    /* Amorce de démarrage d'un instantané sur un vrai 6502 (voir snapshot.h) : vecteur de reset servi,
+     * code servi en lecture seule, octet de pile restauré quand le 6502 atteint exit_pc. */
+    int32_t  boot_vector;           /* < 0 : vecteur de la ROM */
+    const uint8_t *boot_code;
+    uint16_t boot_base, boot_len;
+    int32_t  boot_exit;             /* adresse dont la lecture termine l'amorce ; < 0 : inactive */
+    uint16_t boot_restore_addr;
+    uint8_t  boot_restore_val;
 } mt_machine;
 
 void    mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint32_t ram_size);

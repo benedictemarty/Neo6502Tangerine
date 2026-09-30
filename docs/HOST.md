@@ -15,6 +15,7 @@ make host
 | `--tanex F` | ajoute TANEX avec la ROM `F` (14 Ko, `roms/mt65/tanex.rom`) ; RAM portée à 8 Ko |
 | `--load F` | instantané `.dmp`/`.m65` appliqué au cycle 0 à la place du reset (voir plus bas) |
 | `--no-keyboard` | pas de clavier : `$BFF3` lit `$7F` (connecteur vide de MAME) |
+| `--load-boot F` | instantané démarré comme sur la carte : reset puis amorce en `$BF00` ; mêmes écrans que `--load` (14 jeux, 29 cycles plus tard) |
 | `--cycles N` | durée en cycles (750 000 = 1 s) |
 | `--type-at C:TEXTE` | frappe à partir du cycle C ; `\n` = RETURN ; une touche après acquittement du clavier et 20 000 cycles ; répétable (8 au plus) |
 | `--screen-text F` | écran 32×16 en texte (`.` non imprimable, `#` chunky) |
