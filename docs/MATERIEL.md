@@ -22,7 +22,7 @@ TANBUG : `M` (examiner/modifier la mémoire), `L` (lister un bloc), `G` (exécut
 
 | Carte | Contenu | Adresses (MAME) | Projet |
 |---|---|---|---|
-| TANEX | 7 Ko RAM ; 5 supports d'EPROM (BASIC, XBUG…) ; 2 VIA 6522 ; UART 6551 : **interface cassette** (CUTS 300 bauds et 2400 bauds) et **liaison série** | RAM `$0400-$1FFF`, VIA `$BFC0`/`$BFE0`, ACIA `$BFD0`, ROM `$C000-$F7FF` | – |
+| TANEX | 7 Ko RAM ; 5 supports d'EPROM (BASIC, XBUG…) ; 2 VIA 6522 dont une pour la **cassette** (CUTS 300 bauds et ≈ 2400 bauds, voir [CASSETTE.md](CASSETTE.md)) ; UART 6551 : **liaison série** | RAM `$0400-$1FFF`, VIA `$BFC0`/`$BFE0`, ACIA `$BFD0`, ROM `$C000-$F7FF` | – |
 | TANRAM | 40 Ko (32 Ko dynamique + 8 Ko statique) ; jusqu'à 48 Ko au total | `$2000-$BBFF` | – |
 | Graphismes | 256×256 pixels (TANHRG monochrome, TANHRGC couleur) | – | – |
 | TANDOS 65 | contrôleur de disquettes (FD1793, 4 lecteurs 5¼" dans MAME) ; TANFORTH sur disque | – | – |
