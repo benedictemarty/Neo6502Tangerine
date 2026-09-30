@@ -35,7 +35,7 @@ done
 GEOFF="$REF/geoff-site"
 mkdir -p "$GEOFF"
 for f in files/MicrotanFull.zip files/GamePack1.zip files/GamePack2.zip files/TANDOSManual.pdf \
-         files/TANDOSManualAppA.pdf microtan_users_manual.pdf; do
+         files/TANDOSManualAppA.pdf files/Tansoft_Gazette.pdf microtan_users_manual.pdf; do
     [ -f "$GEOFF/$(basename "$f")" ] || curl -sfL -o "$GEOFF/$(basename "$f")" "https://geoff.org.uk/microtan/$f"
 done
 [ -d "$GEOFF/full" ] || unzip -oq "$GEOFF/MicrotanFull.zip" -d "$GEOFF/full"

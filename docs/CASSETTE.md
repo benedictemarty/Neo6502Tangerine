@@ -23,6 +23,38 @@ de « cassette », « tape », « CUTS » : rien).
   Wikipedia attribue la cassette à la 6551 : le manuel BASIC le contredit.
 - Table de sauts d'XBUG en `$F000` (`JMP $F4AA`, `JMP $F5E6`, …), lue dans notre ROM.
 
+## Mécanisme matériel et points d'entrée XBUG (Tansoft Gazette n° 1, oct./nov. 1981, p. 16)
+
+« Cassette formating routine » (J. Rew) : routine réelle appelant XBUG. Chaque adresse a été vérifiée
+dans notre ROM (`microtan_original.rom`) : ce sont bien des débuts de routines.
+
+| Adresse | Rôle (Gazette) | Notre ROM |
+|---|---|---|
+| `$F4AA` | initialise la 6522 : « square wave on PB7 from Timer 1 » ; interruptions permises | `SEI`, 7 registres écrits depuis les tables `$F4BA`/`$F4C1` ; entrée n° 1 de la table de sauts (`$F000`) |
+| `$F4D3` | tonalité d'amorce (Y = `$10`, X = `$FF` : amorce courte) | boucle `JSR $F4DA` ; entrée `$F009` |
+| `$F510` | envoie un octet sur la bande | `STA $51`, sauvegarde X/Y, `LDY #$09` (9 bits : 8 + parité ?) ; entrée `$F00F` |
+| `$F575` | lit un octet de la bande | appels `$F53D`/`$F559` |
+| `$E6D7` | temporisation | boucle `LDX #$FF` (ROM BASIC haute, `bash.d3`) |
+| `$E710` / `$E6E3` | attend l'amorce courte / longue | idem |
+
+Registres utilisés (6522 n° 1, `$BFC0`) : `$BFC0` (ORB) = `$20` enregistreur en marche, `$40` lecteur en
+marche, `$00` arrêt ; `$BFC2` (DDRB) ; `$BFCB` (ACR) remis à 0 à la fin. Page zéro : `$50` = 0 vitesse
+rapide, 1 CUTS ; `$40/$41` = pointeur de données. Interruptions : « timed interrupts from CB2 » en lecture.
+
+Initialisation de la VIA par `$F4AA` (tables lues dans notre ROM) :
+
+| Registre | Valeur | Sens (fiche 6522) |
+|---|---|---|
+| ACR `$BFCB` | `$C0` | Timer 1 en roue libre, **sortie carrée sur PB7** (= sortie cassette) |
+| T1 `$BFC4/5` | `$0138` (312) | demi-période ≈ 314 cycles → **≈ 1 194 Hz à 750 kHz** (calcul, compatible avec le 1200 Hz du CUTS ; non mesuré) |
+| PCR `$BFCC` | `$40` | **CB2 en entrée**, interruption sur front montant (= entrée cassette) |
+| DDRB `$BFC2` | `$FF` | port B en sortie |
+| T2 `$BFC8` | `$0C` | (rôle à déterminer) |
+| IER `$BFCE` | `$7F` | toutes les interruptions de la VIA coupées |
+
+Contradiction à lever : le manuel BASIC donne PB5 = lecteur, PB6 = enregistreur ; la Gazette écrit `$20`
+(PB5) pour l'enregistreur et `$40` (PB6) pour le lecteur.
+
 ## Faux (vérifié dans notre ROM XBUG)
 
 Des textes générés (collés le 2026-09-30) annonçaient des routines `TAPEL1 $F62C`, `TAPEL2 $F631`,
@@ -49,5 +81,6 @@ sont en `.m65`).
 
 ## À trouver avant d'émuler
 
-Le format binaire exact (en-tête, nom, adresses, parité, somme de contrôle, fréquences) : le lire dans le
-code d'XBUG (désassemblage de `$F000-$F7FF`) et/ou le manuel TANEX (« dumping to and loading from cassette »).
+Désassembler `$F510` (émission) et `$F575` (réception) : valeur de T1 pour le bit 1 et en vitesse
+rapide, trame (bits de départ/arrêt, parité), en-tête de fichier (nom, adresses), somme de contrôle.
+Émulation visée : la 6522 de TANEX (PB7/T1 en sortie, CB2 en entrée), puis cassette rapide `.TAP`.

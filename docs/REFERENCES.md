@@ -27,6 +27,8 @@ Récupéré par `scripts/fetch_references.sh` dans `references/geoff-site/` (non
 - `GamePack1.zip`, `GamePack2.zip` : les mêmes jeux.
 - `TANDOSManual.pdf`, `TANDOSManualAppA.pdf` : manuel TANDOS(-R) et annexe.
 - `microtan_users_manual.pdf` : manuel utilisateur (scanné, corrigé par Neal Crook).
+- `Tansoft_Gazette.pdf` : Tansoft Gazette n° 1 (oct./nov. 1981), scan sans texte : routine cassette
+  appelant XBUG (p. 16), carte haute résolution, logiciels.
 - En ligne : manuels TANEX, XBUG, BASIC (OCR de Fabrice Frances, sans les schémas), carte mémoire,
   variables système, sous-programmes du moniteur ; schémas Colour VDU, Mousepacket, RTC ETI.
 
