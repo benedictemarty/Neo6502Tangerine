@@ -25,6 +25,7 @@ Aucun fichier de licence : ne pas en copier de code.
 | `mt65/charset.rom` | 2 Ko | jeu de caractères | ✅ SHA1 `a3a2f741…` |
 | `microtan.rom` | 16 Ko | BASIC D3 modifié + XBUG + TANBUG V3B | – |
 | `microtan_original.rom` | 16 Ko | version antérieure (TANBUG non identifié, CRC `75e32d40`) | ❌ inconnu |
+| `mt65/tanbug_orig.k3` | 2 Ko | moniteur extrait de `$F800–$FFFF` de `microtan_original.rom` ; fonctionne sur la carte seule | ❌ inconnu (se comporte comme MAME) |
 | `tandos.rom` | 4 Ko | contrôleur TANDOS | – |
 | `saa5050.chr` | 2240 o | police SAA5050 (Colour VDU) | – |
 

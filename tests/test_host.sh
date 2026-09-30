@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Tests de bout en bout de mt_host : démarrage de TANBUG, frappe clavier, commande M.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+HOST="$ROOT/build/mt_host"
+ROM="$ROOT/roms/mt65/tanbug_orig.k3"
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
+fail=0; pass=0
+check() { if "${@:2}" >/dev/null 2>&1; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1"; fail=$((fail+1)); fi; }
+
+[ -x "$HOST" ] || { echo "SKIP  mt_host absent"; exit 0; }
+[ -f "$ROM" ] || { echo "SKIP  $ROM absente"; exit 0; }
+
+"$HOST" --rom "$ROM" --cycles 1500000 --screen-text "$TMP/boot.txt"
+check "bannière TANBUG au démarrage" grep -qx "TANBUG *" "$TMP/boot.txt"
+
+"$HOST" --rom "$ROM" --cycles 3000000 --type-at '1500000:MFC00\n' --screen-text "$TMP/m.txt"
+check "MFC00 affiche l'octet \$4C de la ROM" grep -q "^MFC00,4C," "$TMP/m.txt"
+
+"$HOST" --rom "$ROM" --cycles 1500000 --screenshot "$TMP/s.pgm"
+check "capture PGM 256x256" bash -c "head -c 15 '$TMP/s.pgm' | grep -q '^P5' && [ \$(stat -c%s '$TMP/s.pgm') -eq \$((15 + 65536)) ]"
+
+"$HOST" --rom "$ROM" --cycles 100000 --dump-ram "$TMP/r.bin"
+check "dump RAM de 64 Ko" test "$(stat -c%s "$TMP/r.bin")" -eq 65536
+check "dump : ROM en \$F800" cmp -s "$ROM" <(tail -c 2048 "$TMP/r.bin")
+
+"$HOST" --rom "$ROM" --cycles 1000 --trace "$TMP/t.txt"
+check "trace : première instruction au RESET \$FC00" bash -c "head -1 '$TMP/t.txt' | grep -q '^FC00 '"
+
+check "déterminisme (deux exécutions identiques)" bash -c "
+  '$HOST' --rom '$ROM' --cycles 3000000 --type-at '1500000:MFC00\n' --dump-ram '$TMP/a.bin' &&
+  '$HOST' --rom '$ROM' --cycles 3000000 --type-at '1500000:MFC00\n' --dump-ram '$TMP/b.bin' &&
+  cmp -s '$TMP/a.bin' '$TMP/b.bin'"
+
+check "option inconnue refusée" bash -c "! '$HOST' --inconnue x"
+check "ROM absente signalée" bash -c "! '$HOST' --rom /nonexistent"
+
+echo "---- host : $pass réussi(s), $fail échec(s)"
+[ "$fail" -eq 0 ]

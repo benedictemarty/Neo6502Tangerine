@@ -15,6 +15,7 @@ check() { # description, commande...
 check "SHA1SUMS des ROMs" bash -c "cd '$ROMS' && sha1sum -c SHA1SUMS"
 check "tanbug3b.k3 fait 2048 octets" test "$(stat -c%s "$ROMS/mt65/tanbug3b.k3")" -eq 2048
 check "microtan.rom fait 16384 octets" test "$(stat -c%s "$ROMS/microtan.rom")" -eq 16384
+check "tanbug_orig.k3 = fin de microtan_original.rom" cmp -s "$ROMS/mt65/tanbug_orig.k3" <(tail -c 2048 "$ROMS/microtan_original.rom")
 check "tanbug3b.k3 = fin de microtan.rom" cmp -s "$ROMS/mt65/tanbug3b.k3" <(tail -c 2048 "$ROMS/microtan.rom")
 
 if [ -f "$MAME_SRC" ]; then
