@@ -9,7 +9,7 @@
 
 La session reload-emulator a signalé trois points dans `pico/`, vus dans le code (non mesurés) : impulsion
 OE3 brève en lecture, pas de tas réservé, TinyUSB du SDK. Les deux premiers sont corrigés (v0.6.1) ; le
-troisième est sans objet tant que seul un clavier est branché.
+troisième est réglé en v0.6.2 (TinyUSB 0.21.0).
 
 ## État règle par règle (section 3 de la stratégie)
 
@@ -21,7 +21,7 @@ troisième est sans objet tant que seul un clavier est branché.
 | 4 | `PICO_HEAP_SIZE=0x5800` | ajouté en v0.6.1 | ✅ |
 | 5 | code par cycle en RAM | `run_cycles`, `mt_*`, `via_*`, rendu de ligne : `.time_critical` / `__not_in_flash_func` | ✅ |
 | 6 | donnée de lecture tenue jusqu'à la descente de PHI2 ; PIO par défaut | donnée tenue (v0.6.1) ; bus en **bit-bang SIO** | ✅ / **écart** : le bit-bang permet `mt_tick` à chaque cycle (NMI, VIA au cycle près) et la co-simulation par `cosim_bb` de Phosphoneo sans modification ; 750 kHz laisse ≈ 390 cycles RP2040 par cycle 6502 |
-| 7 | TinyUSB 0.21.0, énumération 512, etc. | TinyUSB **0.18.0** (pico-sdk 2.2.0), clavier seul ; `CFG_TUH_ENUMERATION_BUFSIZE` 512 (v0.6.1) | **écart temporaire** : passer à 0.21.0 avant la clé USB (TANDOS, cassette `.TAP`), avec montage hors rappels et délai par transfert |
+| 7 | TinyUSB 0.21.0, énumération 512, etc. | TinyUSB **0.21.0** (`~/neo-deps/tinyusb-0.21`, sinon celui de reload ; v0.6.2), `CFG_TUH_ENUMERATION_BUFSIZE` 512 (v0.6.1) ; clavier seul | ✅ ; pour la clé USB (TANDOS, `.TAP`) : montage hors rappels, délai par transfert, tables par emplacement |
 | 8 | son : horloge fractionnaire, mélange entier | pas encore de son | à appliquer (AY-3-8910) |
 | 9 | démarrage sans clé ; Pause → firmware Neo6502 | pas de clé ; pas de multiboot | Pause/multiboot à faire |
 | 10 | sonde SWD : protocole commun | pas encore d'essai sur carte | à suivre |
@@ -38,4 +38,4 @@ troisième est sans objet tant que seul un clavier est branché.
 ## Décision
 
 **À décider (bmarty).** En attendant : option B, avec reprise des briques du socle au fur et à mesure du
-besoin (TinyUSB 0.21.0 et `msc_app.c` pour la clé, `audio.c` pour le son) plutôt que des copies.
+besoin (`msc_app.c` pour la clé, `audio.c` pour le son) plutôt que des copies.

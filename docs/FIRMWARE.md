@@ -6,8 +6,11 @@ Le W65C02S de la carte exécute TANBUG ; le RP2040 joue la carte Microtan (ADR 0
 
 ```bash
 make pico-deps      # PicoDVI (fork vsladkov, commit 7e15fb8) dans pico/lib, correctif pico-sdk 2.x
-make firmware       # build/pico/microtan.uf2 (pico-sdk 2.2.0 dans ~/pico-sdk, arm-none-eabi-gcc)
+make firmware       # build/pico/microtan.uf2 (pico-sdk 2.2.0 dans ~/pico-sdk, TinyUSB 0.21.0, arm-none-eabi-gcc)
 ```
+
+TinyUSB : 0.21.0, pris dans `~/neo-deps/tinyusb-0.21` ou `~/reload-emulator/platforms/rp2040/lib/tinyusb`
+(`-DPICO_TINYUSB_PATH=…` sinon) ; la 0.18.0 du pico-sdk 2.2.0 n'est plus utilisée.
 
 SDK : 2.2.0 par défaut ; le firmware compile aussi avec le 1.5.1 des autres projets Neo6502
 (`make firmware-sdk15`, SDK et TinyUSB de reload-emulator).
