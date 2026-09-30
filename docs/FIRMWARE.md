@@ -76,6 +76,8 @@ lecture de la RAM vidéo dans `state` et frappe déposée dans la file de touche
 | Démarrage du vrai W65C02 (bus bit-bang, reset, ROM) | ✅ bannière `TANBUG` |
 | Clavier : file → IRQ GPIO25 → TANBUG (`SWITCH1` fermé) | ✅ `MFC00,4C,` |
 | BASIC TANEX : `GE2ED`, RETURN ×2, `PRINT 6*7` | ✅ `MICROTAN BASIC`, `(C) 1980 MICROSOFT`, ` 42` |
+| Menu des jeux (v0.9.1, demande posée par la sonde : `carte.py menu`) | ✅ 14 jeux listés |
+| Jeux démarrés par l'amorce sur le vrai 65C02 (`carte.py jeu N`) | ✅ Invaders, Adventure, Moon Cresta, Defender |
 | Image HDMI (800×480 à 295,2 MHz) | ✅ constaté par bmarty sur son écran |
 | Clavier USB physique | ✅ constaté par bmarty |
 

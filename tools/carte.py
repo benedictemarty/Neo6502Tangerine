@@ -5,6 +5,9 @@
   tools/carte.py flasher          vérifie que l'ELF est plus récent que les sources, puis program/verify/reset
   tools/carte.py ecran            écran Microtan (RAM vidéo lue dans state, sans arrêter les cœurs)
   tools/carte.py taper 'TEXTE'    touches déposées dans la file du firmware (\\n = RETURN, 16 au plus)
+  tools/carte.py menu             comme F1 (menu des jeux)
+  tools/carte.py jeu N            comme la lettre du jeu N (0 = A) quand le menu est ouvert
+  tools/carte.py reset            comme F12
 
 Une session à la fois ; annoncer la prise et la restitution de la carte (bmarty attribue).
 """
@@ -43,6 +46,14 @@ def type_text(s, text):
     tcl += f"mww {s['key_tail']:#x} {tail + len(codes):#x}\n"
     ocd(tcl)
 
+def request(s, name, value):
+    """Pose une demande du firmware (variables req_* lues par requests_service entre deux lots)."""
+    if name == "req_game":
+        ocd(f"mww {s[name]:#x} {value:#x}")
+    else:
+        ocd(f"mwb {s[name]:#x} {value:#x}")
+
+
 def flash():
     sources = glob.glob("pico/*.[ch]") + glob.glob("src/*.[ch]") + ["pico/CMakeLists.txt"]
     if not os.path.exists(ELF) or os.path.getmtime(ELF) < max(os.path.getmtime(f) for f in sources):
@@ -57,11 +68,17 @@ def flash():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("flasher", "ecran", "taper"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("flasher", "ecran", "taper", "menu", "jeu", "reset"):
         sys.exit(__doc__)
     if sys.argv[1] == "flasher":
         flash()
     elif sys.argv[1] == "ecran":
         print(screen(syms()))
+    elif sys.argv[1] == "menu":
+        request(syms(), "req_menu", 1)
+    elif sys.argv[1] == "jeu":
+        request(syms(), "req_game", int(sys.argv[2]))
+    elif sys.argv[1] == "reset":
+        request(syms(), "req_reset", 1)
     else:
         type_text(syms(), sys.argv[2].replace("\\n", "\n"))
