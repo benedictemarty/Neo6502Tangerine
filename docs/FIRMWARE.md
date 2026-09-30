@@ -60,6 +60,19 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 - IRQ : GPIO25 suit le drapeau clavier ; NMI (`$BFF1`) : GPIO27 bas pendant 2 cycles, 8 cycles après l'écriture.
 - Reset : RESB bas pendant 16 cycles au démarrage (bus servi sans effet de bord).
 
+## Essais sur la carte (2026-09-30, sonde SWD, `tools/carte.py`)
+
+Firmware v0.6.3 (TANEX, TinyUSB 0.21.0), flashé par la sonde (`tools/carte.py flasher`), vérifié par
+lecture de la RAM vidéo dans `state` et frappe déposée dans la file de touches (`tools/carte.py ecran|taper`) :
+
+| Essai | Résultat |
+|---|---|
+| Démarrage du vrai W65C02 (bus bit-bang, reset, ROM) | ✅ bannière `TANBUG` |
+| Clavier : file → IRQ GPIO25 → TANBUG (`SWITCH1` fermé) | ✅ `MFC00,4C,` |
+| BASIC TANEX : `GE2ED`, RETURN ×2, `PRINT 6*7` | ✅ `MICROTAN BASIC`, `(C) 1980 MICROSOFT`, ` 42` |
+| Image HDMI (800×480 à 295,2 MHz) | ⏳ à constater par bmarty |
+| Clavier USB physique | ⏳ à constater par bmarty |
+
 ## Tester sans carte (`make test-cosim`)
 
 `build/mt_cosim` exécute `microtan.elf` sur libemul (émulateur RP2040, `~/loci/emul`) face au 65C02 de

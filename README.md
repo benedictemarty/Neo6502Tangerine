@@ -45,7 +45,7 @@ mame mt65 -rompath roms -bios tanbug3b
 - `host/` : exécutable PC `mt_host` (voir [docs/HOST.md](docs/HOST.md))
 - `scripts/` : récupération des références et extraction des ROMs
 - `tests/` : tests automatisés, dont la co-simulation du firmware (`tests/cosim/`)
-- `tools/` : `bin2c.py` (ROMs → en-tête C)
+- `tools/` : `bin2c.py` (ROMs → en-tête C), `carte.py` (carte par la sonde SWD : flasher, écran, frappe)
 - `docs/` : documentation
 - `roms/` : ROMs (non versionnées, sauf `SHA1SUMS`)
 - `references/` : clones des émulateurs de référence (non versionnés)
