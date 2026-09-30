@@ -56,6 +56,11 @@ if [ -f "$TANEX" ]; then
         check "invaders : écran titre SPACE INVASION" grep -q "SPACE INVASION" "$TMP/inv.txt"
         check "instantané de format inconnu refusé" bash -c "! '$HOST' --tanex '$TANEX' --load '$ROM'"
     fi
+    if [ -f "$GAMES/berzerk.m65" ]; then
+        "$HOST" --no-keyboard --tanex "$TANEX" --load "$GAMES/berzerk.m65" --cycles 3000000 --wav "$TMP/b.wav"
+        check "son : WAV de 4 s à 22 050 Hz (berzerk)" test "$(stat -c%s "$TMP/b.wav")" -eq $((44 + 88200))
+        check "son : berzerk joue (signal non constant)" bash -c "tail -c +45 '$TMP/b.wav' | od -An -tu1 -v | tr -s ' ' '\n' | sort -u | wc -l | awk '{exit !(\$1 > 4)}'"
+    fi
     check "--no-keyboard : \$BFF3 lit \$7F" bash -c "'$HOST' --no-keyboard --cycles 1000 >/dev/null"
 else
     echo "SKIP  TANEX ($TANEX absente)"

@@ -14,6 +14,8 @@
  *   $BFD0-$BFD3  ACIA 6551 (série), répétée jusqu'à $BFDF ; minimale (voir microtan.c)
  *   $BFE0-$BFEF  VIA 6522 n° 2
  *   $C000-$F7FF  ROM de TANEX (BASIC, Toolkit, XBUG : 14 Ko)
+ *
+ * Avec la carte son Bulldog (mt_enable_sound, voir bulldog.h) : $BC00-$BC03, deux AY-3-8910.
  */
 #ifndef MICROTAN_H
 #define MICROTAN_H
@@ -22,6 +24,7 @@
 #include <stdint.h>
 
 #include "via6522.h"
+#include "bulldog.h"
 
 #define MT_ROM_BASE      0xF800
 #define MT_ROM_SIZE      0x0800
@@ -56,6 +59,8 @@ typedef struct {
     uint8_t  tanex_rom[MT_TANEX_ROM_SIZE];
     via6522  via[2];                /* VIA n° 1 ($BFC0), n° 2 ($BFE0) */
     uint8_t  acia_command, acia_control;
+    bool     sound;                 /* carte son Bulldog présente */
+    bulldog  snd;
     /* Amorce de démarrage d'un instantané sur un vrai 6502 (voir snapshot.h) : vecteur de reset servi,
      * code servi en lecture seule, octet de pile restauré quand le 6502 atteint exit_pc. */
     int32_t  boot_vector;           /* < 0 : vecteur de la ROM */
@@ -70,6 +75,8 @@ void    mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint3
 void    mt_reset(mt_machine *m);
 /* Ajoute TANEX : ROM de 14 Ko pour $C000-$F7FF, RAM jusqu'à $1FFF, deux VIA, ACIA. */
 void    mt_enable_tanex(mt_machine *m, const uint8_t *rom);
+/* Ajoute la carte son Bulldog ; on_sample reçoit sample_rate_q8 / 256 échantillons par seconde. */
+void    mt_enable_sound(mt_machine *m, uint32_t sample_rate_q8, bd_sample_fn on_sample, void *user);
 
 uint8_t mt_read(mt_machine *m, uint16_t addr);   /* accès CPU, avec effets de bord */
 uint8_t mt_peek(const mt_machine *m, uint16_t addr); /* lecture sans effet de bord */

@@ -24,6 +24,9 @@
 #include "tmds_encode.h"
 
 #include "bus.h"
+#ifdef MT_SOUND
+#include "audio.h"
+#endif
 #include "microtan.h"
 #include "mt_games.h"
 #include "mt_roms.h"
@@ -96,6 +99,14 @@ static void key_service(void)
     }
 }
 
+#ifdef MT_SOUND
+static void __not_in_flash_func(sound_sample)(uint8_t sample, void *user)
+{
+    (void)user;
+    audio_push_sample(sample);
+}
+#endif
+
 /* ---- core1 : vidéo ---- */
 
 struct dvi_inst dvi0;
@@ -123,6 +134,8 @@ static void __not_in_flash_func(render_line)(int d, uint32_t *tmdsbuf)
 /* Mesures du cœur 1, lues par la sonde (tools/carte.py video) : durée maximale du rendu d'une ligne
  * (cycles SysTick du cœur 1), images rendues, lignes où PicoDVI avait émis une ligne rouge (retard). */
 volatile uint32_t diag_line_max, diag_frames, diag_late;
+
+#define AUDIO_RATE 22050
 
 static void __not_in_flash_func(core1_main)(void)
 {
@@ -267,6 +280,13 @@ int main(void)
 #ifdef MT_TANEX
     mt_enable_tanex(&state.mt, mt_tanex_rom);
 #endif
+#ifdef MT_SOUND
+    /* PWM GPIO20 + DMA. Sur le cœur 0, pas sur le cœur 1 comme reload : l'IRQ DMA 1 d'audio.c (socle)
+     * appelle memset, en flash, et le cœur 1 (vidéo) ne doit rien exécuter en flash (traits rouges). */
+    audio_init(_AUDIO_PIN, AUDIO_RATE);
+    /* Échantillons à la fréquence que la PWM consomme vraiment (règle 8 : horloge fractionnaire). */
+    mt_enable_sound(&state.mt, audio_pwm_rate_q8(AUDIO_RATE), sound_sample, NULL);
+#endif
     video_tables();
 
     dvi0.timing = &DVI_TIMING;
@@ -275,8 +295,8 @@ int main(void)
     hw_set_bits(&bus_ctrl_hw->priority, BUSCTRL_BUS_PRIORITY_PROC1_BITS);
     multicore_launch_core1(core1_main);
 
-    printf("Microtan 65 sur Neo6502 : RAM %u octets, %u Hz%s\n", (unsigned)state.mt.ram_size, (unsigned)MT_CLOCK_HZ,
-           state.mt.tanex ? ", TANEX" : "");
+    printf("Microtan 65 sur Neo6502 : RAM %u octets, %u Hz%s%s\n", (unsigned)state.mt.ram_size, (unsigned)MT_CLOCK_HZ,
+           state.mt.tanex ? ", TANEX" : "", state.mt.sound ? ", son" : "");
     bus_init();
     cpu_reset();
 

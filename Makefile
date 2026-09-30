@@ -6,12 +6,18 @@ PHOSPHONEO ?= $(HOME)/Phosphoneo
 LOCI_EMUL_DIR ?= $(HOME)/loci/emul
 PICO_SDK_PATH ?= $(HOME)/pico-sdk
 PICO_BUILD = $(BUILD)/pico
+# Briques du socle Neo6502 (reload-emulator) à une étiquette épinglée (ADR 0004) : scripts/fetch_socle.sh.
+SOCLE = $(BUILD)/socle
+SOCLE_TAG ?= socle-2026-10-01-2
+CORE_SRC = src/microtan.c src/via6522.c src/bulldog.c
+CORE_DEP = $(CORE_SRC) src/microtan.h src/via6522.h src/bulldog.h $(SOCLE)/SOCLE
+CORE_INC = -I$(SOCLE)/src/chips
 # Second SDK (1.5.1, celui de reload-emulator et des autres projets Neo6502) : compatibilité du correctif PicoDVI.
 PICO_SDK15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/pico-sdk
 PICO_TINYUSB15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/tinyusb
 BUILD   := build
 
-.PHONY: all references roms host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
+.PHONY: all references roms socle host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
 
 all: test
 
@@ -21,13 +27,18 @@ references:
 roms:
 	./scripts/extract_roms.sh
 
-$(BUILD)/test_core: tests/test_core.c src/microtan.c src/microtan.h src/via6522.c src/via6522.h src/snapshot.c src/snapshot.h
-	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ tests/test_core.c src/microtan.c src/via6522.c src/snapshot.c
+$(SOCLE)/SOCLE: scripts/fetch_socle.sh
+	SOCLE_TAG=$(SOCLE_TAG) ./scripts/fetch_socle.sh
 
-$(BUILD)/mt_host: host/mt_host.c src/microtan.c src/microtan.h src/via6522.c src/via6522.h src/snapshot.c src/snapshot.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
+socle: $(SOCLE)/SOCLE
+
+$(BUILD)/test_core: tests/test_core.c $(CORE_DEP) src/snapshot.c src/snapshot.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -I$(PHOSPHONEO)/include -o $@ host/mt_host.c src/microtan.c src/via6522.c src/snapshot.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
+	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_core.c $(CORE_SRC) src/snapshot.c
+
+$(BUILD)/mt_host: host/mt_host.c $(CORE_DEP) src/snapshot.c src/snapshot.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(CORE_INC) -I$(PHOSPHONEO)/include -o $@ host/mt_host.c $(CORE_SRC) src/snapshot.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
 
 host: $(BUILD)/mt_host
 
@@ -56,13 +67,13 @@ pico-deps:
 	./scripts/fetch_pico_deps.sh
 
 # Firmware RP2040 : ignoré (SKIP) si pico-sdk, PicoDVI ou arm-none-eabi-gcc manquent.
-firmware:
+firmware: $(SOCLE)/SOCLE
 	@if [ -d "$(PICO_SDK_PATH)" ] && [ -f pico/lib/PicoDVI/software/libdvi/CMakeLists.txt ] && command -v arm-none-eabi-gcc >/dev/null; then \
 		cmake -S pico -B $(PICO_BUILD) -G Ninja -DPICO_SDK_PATH=$(PICO_SDK_PATH) >/dev/null && ninja -C $(PICO_BUILD) | tail -1; \
 	else echo "SKIP  firmware (pico-sdk, PicoDVI ou arm-none-eabi-gcc absent : make pico-deps)"; fi
 
 # Le firmware doit aussi compiler avec le pico-sdk 1.5.1 (SKIP s'il est absent).
-firmware-sdk15:
+firmware-sdk15: $(SOCLE)/SOCLE
 	@if [ -d "$(PICO_SDK15_PATH)" ] && [ -d "$(PICO_TINYUSB15_PATH)" ] && [ -f pico/lib/PicoDVI/software/libdvi/CMakeLists.txt ] && command -v arm-none-eabi-gcc >/dev/null; then \
 		cmake -S pico -B $(BUILD)/pico-sdk15 -G Ninja -DPICO_SDK_PATH=$(PICO_SDK15_PATH) -DPICO_TINYUSB_PATH=$(PICO_TINYUSB15_PATH) >/dev/null \
 		&& ninja -C $(BUILD)/pico-sdk15 >/dev/null && echo "PASS  firmware compilé avec le pico-sdk 1.5.1" \

@@ -2,7 +2,8 @@
 /*
  * Instantanés Microtan : .DMP (Fabrice Frances, 8 263 octets) et .M65 (Geoff MacDonald), comme MAME
  * (microtan_m.cpp, snapshot_copy) : les octets sont écrits par le bus (mt_write), y compris les registres
- * des VIA et de $BFF0-$BFF3 ; les registres AY8910 et $BC04 sont ignorés tant que le son n'est pas émulé.
+ * des VIA, de $BFF0-$BFF3 et des deux AY8910 (carte son, si présente) ; $BC04 (son Space Invasion,
+ * matériel non documenté) est ignoré.
  */
 #ifndef SNAPSHOT_H
 #define SNAPSHOT_H

@@ -77,6 +77,21 @@ if [ -f "$T" ]; then
             fail=$((fail+1))
         fi
     done
+    # Carte son : écritures $BC00-$BC03 de berzerk identiques à MAME (carte Bulldog présente), 3 s.
+    B="$ROOT/references/microtan65/programs/berzerk.m65"
+    if [ -f "$B" ]; then
+        MT_AYLOG="$TMP/ay.mame" mame mt65 -bios tanbug31 -rompath "$TMP/tanex" -keyboard "" -tanbus:0 "" -dump "$B" \
+            -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 3 \
+            -autoboot_script "$ROOT/tests/mame/ay_log.lua" >/dev/null 2>&1
+        "$HOST" --no-keyboard --rom "$ROOT/roms/mt65/tanbug_orig.k3" --tanex "$T" --load "$B" --sound \
+            --ay-log "$TMP/ay.host" --cycles 2250000
+        n=$(wc -l < "$TMP/ay.host")
+        if [ "$n" -gt 50 ] && cmp -s <(cut -d' ' -f2- "$TMP/ay.host") <(head -n "$n" "$TMP/ay.mame" | cut -d' ' -f2-); then
+            echo "PASS  son : $n écritures AY de berzerk identiques à MAME"; pass=$((pass+1))
+        else
+            echo "FAIL  son : écritures AY de berzerk différentes de MAME"; fail=$((fail+1))
+        fi
+    fi
 else
     echo "SKIP  TANEX ($T absente)"
 fi

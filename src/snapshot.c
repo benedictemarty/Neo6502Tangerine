@@ -48,7 +48,11 @@ int mt_snapshot_load(mt_machine *m, const uint8_t *data, size_t size, mt_cpu_reg
     }
     base++;                                                    /* $BC04 (son Space Invasion) : non émulé */
     m->chunky = data[base++] != 0;
-    base += 32;                                                /* registres des deux AY8910 : non émulés */
+    for (int chip = 0; chip < 2; chip++)                       /* registres des deux AY8910, par le bus */
+        for (int i = 0; i < 16; i++) {
+            mt_write(m, (uint16_t)(0xBC00 + 2 * chip), (uint8_t)i);
+            mt_write(m, (uint16_t)(0xBC01 + 2 * chip), data[base++]);
+        }
     chunky_bits(m, data + base);
     base += 64;
     cpu_regs(data + base, regs);

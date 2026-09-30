@@ -257,6 +257,36 @@ static void test_boot_stub(void)
     CHECK(mt_peek(&m, 0xFFFC) == rom[0x7FC]);            /* un reset désarme l'amorce */
 }
 
+static int samples, distinct;
+static uint8_t last_sample;
+static void count_sample(uint8_t s, void *u) { (void)u; if (samples++ == 0 || s != last_sample) distinct++; last_sample = s; }
+
+static void test_sound(void)
+{
+    setup();
+    CHECK(mt_read(&m, 0xBC01) == 0xFF);                  /* sans carte son : bus ouvert */
+    mt_enable_sound(&m, 22050u * 256u, count_sample, NULL);
+    mt_write(&m, 0xBC00, 8);                             /* AY n° 1, volume A = 15 */
+    mt_write(&m, 0xBC01, 15);
+    CHECK(mt_read(&m, 0xBC01) == 15);                    /* relu par $BC01 */
+    CHECK(mt_read(&m, 0xBC00) == 0xFF);                  /* registre d'adresse : non lisible */
+    mt_write(&m, 0xBC02, 8);                             /* AY n° 2 indépendant */
+    CHECK(mt_read(&m, 0xBC03) == 0);
+    mt_write(&m, 0xBC00, 7); mt_write(&m, 0xBC01, 0x3F);  /* tout coupé (au reset, R7 = 0 active tout) */
+    samples = distinct = 0;
+    (void)mt_tick(&m, 750000);                           /* 1 s : niveau constant */
+    CHECK(samples == 22050);                             /* horloge d'échantillons exacte */
+    int silent = distinct;
+    mt_write(&m, 0xBC00, 0); mt_write(&m, 0xBC01, 0x40);  /* période A = $040 : 750 000 / 16 / 64 ≈ 732 Hz */
+    mt_write(&m, 0xBC00, 7); mt_write(&m, 0xBC01, 0x3E);  /* tonalité A seule */
+    samples = distinct = 0;
+    (void)mt_tick(&m, 750000);
+    CHECK(samples == 22050);
+    CHECK(distinct > 1000 && silent <= 2);               /* le signal bascule (~1464 fronts par seconde) */
+    mt_reset(&m);
+    CHECK(mt_read(&m, 0xBC01) == 0);                     /* reset des AY */
+}
+
 /* Avec les vraies ROMs : vecteurs de TANBUG V3B (NMI et IRQ passent par la page zéro). */
 static void test_real_rom(void)
 {
@@ -294,6 +324,7 @@ int main(void)
     test_render_line();
     test_tanex();
     test_boot_stub();
+    test_sound();
     test_real_rom();
     printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

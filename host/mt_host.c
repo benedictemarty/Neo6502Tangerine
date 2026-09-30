@@ -24,6 +24,7 @@ typedef struct {
 } host_t;
 
 static host_t h;
+static FILE *ay_log;              /* --ay-log */
 
 static uint8_t bus_read(void *ctx, uint16_t addr)
 {
@@ -37,6 +38,8 @@ static uint8_t bus_read(void *ctx, uint16_t addr)
 static void bus_write(void *ctx, uint16_t addr, uint8_t value)
 {
     host_t *hs = ctx;
+    if (ay_log && addr >= 0xBC00 && addr <= 0xBC03)
+        fprintf(ay_log, "%llu %04X %02X\n", (unsigned long long)hs->cpu.cycles, addr, value);
     mt_write(&hs->mt, addr, value);
     if (mt_tick(&hs->mt, 1)) hs->nmi = true;
 }
@@ -104,6 +107,35 @@ static int load_snapshot(const char *path, bool boot)
     return 0;
 }
 
+/* WAV 8 bits mono : en-tête réécrit à la fin avec la longueur. */
+#define WAV_RATE 22050u
+static FILE *wav;
+static uint32_t wav_samples;
+
+static void on_sample(uint8_t sample, void *user)
+{
+    (void)user;
+    if (wav) { fputc(sample, wav); wav_samples++; }
+}
+
+static void wav_header(FILE *f, uint32_t n)
+{
+    uint8_t h[44];
+    memcpy(h, "RIFF", 4);
+    uint32_t v = 36 + n; memcpy(h + 4, &v, 4);
+    memcpy(h + 8, "WAVEfmt ", 8);
+    v = 16; memcpy(h + 16, &v, 4);
+    uint16_t w = 1; memcpy(h + 20, &w, 2);          /* PCM */
+    w = 1; memcpy(h + 22, &w, 2);                   /* mono */
+    v = WAV_RATE; memcpy(h + 24, &v, 4);
+    memcpy(h + 28, &v, 4);                          /* octets par seconde */
+    w = 1; memcpy(h + 32, &w, 2);
+    w = 8; memcpy(h + 34, &w, 2);
+    memcpy(h + 36, "data", 4);
+    memcpy(h + 40, &n, 4);
+    fwrite(h, 1, sizeof h, f);
+}
+
 static void usage(void)
 {
     fprintf(stderr,
@@ -114,6 +146,9 @@ static void usage(void)
         "  --tanex F          ajoute TANEX avec la ROM F (14 Ko, $C000-$F7FF) ; RAM portée à $2000\n"
         "  --load F           charge un instantané .dmp/.m65 au cycle 0 (registres CPU compris, sans reset)\n"
         "  --no-keyboard      pas de clavier : $BFF3 lit $7F (comme MAME -keyboard \"\")\n"
+        "  --sound            carte son Bulldog (2 x AY-3-8910 en $BC00-$BC03)\n"
+        "  --wav F            sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique --sound\n"
+        "  --ay-log F         journal des écritures $BC00-$BC03 (cycle adresse valeur)\n"
         "  --load-boot F      instantané démarré comme sur la carte : reset puis amorce en $BF00\n"
         "  --cycles N         cycles à exécuter (défaut 2000000)\n"
         "  --type-at C:TEXTE  frappe TEXTE à partir du cycle C (\\n = RETURN) ; répétable (8 au plus)\n"
@@ -128,7 +163,8 @@ int main(int argc, char **argv)
     const char *rom_path = "roms/mt65/tanbug_orig.k3", *cs_path = "roms/mt65/charset.rom";
     const char *text_out = NULL, *pgm_out = NULL, *trace_out = NULL, *dump_out = NULL;
     const char *tanex_path = NULL, *load_path = NULL, *boot_path = NULL;
-    bool no_keyboard = false;
+    bool no_keyboard = false, sound = false;
+    const char *wav_path = NULL;
     const char *key_text[8];
     uint64_t key_at[8];
     int key_n = 0;
@@ -138,6 +174,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(a, "--no-keyboard")) { no_keyboard = true; continue; }
+        if (!strcmp(a, "--sound")) { sound = true; continue; }
         if (!v && strcmp(a, "--help") != 0) { usage(); return 2; }
         if      (!strcmp(a, "--rom"))         rom_path = v;
         else if (!strcmp(a, "--charset"))     cs_path = v;
@@ -145,6 +182,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--tanex"))       tanex_path = v;
         else if (!strcmp(a, "--load"))        load_path = v;
         else if (!strcmp(a, "--load-boot"))   boot_path = v;
+        else if (!strcmp(a, "--wav"))         { wav_path = v; sound = true; }
+        else if (!strcmp(a, "--ay-log"))      { ay_log = fopen(v, "w"); if (!ay_log) return 1; }
         else if (!strcmp(a, "--cycles"))      cycles = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--screen-text")) text_out = v;
         else if (!strcmp(a, "--screenshot"))  pgm_out = v;
@@ -165,6 +204,14 @@ int main(int argc, char **argv)
         return 1;
     mt_init(&h.mt, rom, cs, ram);
     h.mt.kbd_absent = no_keyboard;
+    if (sound) {
+        if (wav_path) {
+            wav = fopen(wav_path, "wb");
+            if (!wav) { fprintf(stderr, "mt_host: impossible de créer %s\n", wav_path); return 1; }
+            wav_header(wav, 0);
+        }
+        mt_enable_sound(&h.mt, WAV_RATE * 256u, on_sample, NULL);
+    }
     if (tanex_path) {
         static uint8_t trom[MT_TANEX_ROM_SIZE];
         if (load_file(tanex_path, trom, sizeof trom))
@@ -215,6 +262,12 @@ int main(int argc, char **argv)
         if (h.cpu.stopped) { fprintf(stderr, "mt_host: STP à $%04X\n", h.cpu.PC); break; }
     }
     if (trace) fclose(trace);
+    if (ay_log) fclose(ay_log);
+    if (wav) {
+        fseek(wav, 0, SEEK_SET);
+        wav_header(wav, wav_samples);
+        fclose(wav);
+    }
 
     int rc = 0;
     if (text_out && write_screen_text(text_out)) rc = 1;

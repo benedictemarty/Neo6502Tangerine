@@ -25,11 +25,17 @@ set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 
 set(MT_ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
+# Briques du socle Neo6502 (ADR 0004), extraites par scripts/fetch_socle.sh (make socle).
+set(MT_SOCLE ${MT_ROOT}/build/socle CACHE PATH "Briques du socle reload-emulator (étiquette épinglée)")
+if (NOT EXISTS ${MT_SOCLE}/SOCLE)
+    message(FATAL_ERROR "Socle absent : make socle")
+endif()
 set(PICODVI_PATH ${CMAKE_CURRENT_LIST_DIR}/lib/PicoDVI CACHE PATH "PicoDVI (scripts/fetch_pico_deps.sh)")
 set(MT_ROM ${MT_ROOT}/roms/mt65/tanbug_orig.k3 CACHE FILEPATH "ROM moniteur 2 Ko")
 set(MT_CHARSET ${MT_ROOT}/roms/mt65/charset.rom CACHE FILEPATH "Jeu de caractères 2 Ko")
 set(MT_RAM_SIZE 0x400 CACHE STRING "RAM depuis $0000 (TANEX la porte à $2000 au moins)")
 option(MT_TANEX "Carte TANEX (BASIC, XBUG, VIA, RAM jusqu'à $1FFF)" ON)
+option(MT_SOUND "Carte son Bulldog (2 x AY-3-8910, sortie PWM GPIO20 par audio.c du socle)" ON)
 # Jeux .dmp intégrés au firmware (menu F1) ; non versionnés (references/, scripts/fetch_references.sh).
 set(MT_GAMES_DIR ${MT_ROOT}/references/microtan65/programs CACHE PATH "Dossier des jeux .dmp/.m65 à intégrer")
 set(MT_TANEX_ROM ${MT_ROOT}/roms/mt65/tanex.rom CACHE FILEPATH "ROM TANEX 14 Ko ($C000-$F7FF)")
@@ -64,6 +70,8 @@ add_executable(microtan
     usb_kbd.c
     ${MT_ROOT}/src/microtan.c
     ${MT_ROOT}/src/via6522.c
+    ${MT_ROOT}/src/bulldog.c
+    ${MT_SOCLE}/platforms/rp2040/src/audio.c
     ${MT_ROOT}/src/hid_keys.c
     ${MT_ROOT}/src/scale.c
     ${MT_ROOT}/src/snapshot.c
@@ -74,6 +82,8 @@ target_include_directories(microtan PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
     ${CMAKE_CURRENT_BINARY_DIR}
     ${MT_ROOT}/src
+    ${MT_SOCLE}/src/chips
+    ${MT_SOCLE}/platforms/rp2040/src
     ${PICODVI_PATH}/software/include)
 
 target_compile_definitions(microtan PRIVATE
@@ -84,17 +94,20 @@ target_compile_definitions(microtan PRIVATE
     DVI_VERTICAL_REPEAT=1
     DVI_MONOCHROME_TMDS=1
     DVI_N_TMDS_BUFFERS=6        # 2 retenus par le pipeline DMA : 4 lignes d'avance (sans répétition verticale, 31 µs par ligne)
-    $<$<BOOL:${MT_TANEX}>:MT_TANEX=1>)
+    $<$<BOOL:${MT_TANEX}>:MT_TANEX=1>
+    $<$<BOOL:${MT_SOUND}>:MT_SOUND=1>)
 
 # Avertissements bloquants pour notre code seulement (pas pour PicoDVI ni le SDK).
-set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
+set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 
 target_link_libraries(microtan
     pico_stdlib
     pico_multicore
     libdvi
-    tinyusb_host)
+    tinyusb_host
+    hardware_pwm
+    hardware_dma)
 
 pico_enable_stdio_uart(microtan 1)
 pico_enable_stdio_usb(microtan 0)

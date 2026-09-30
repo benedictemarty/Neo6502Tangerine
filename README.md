@@ -25,6 +25,7 @@ make references   # clone les émulateurs de référence dans references/
 make roms         # copie les ROMs dans roms/ et extrait le jeu MAME mt65
 make host         # exécutable PC (exige ~/Phosphoneo, voir docs/HOST.md)
 make pico-deps    # PicoDVI pour le firmware
+make socle        # briques du socle reload-emulator à l'étiquette épinglée (son)
 make firmware     # build/pico/microtan.uf2 pour la carte (voir docs/FIRMWARE.md)
 make test         # ROMs, cœur, clavier, mise à l'échelle, mt_host, golden MAME, co-simulation du firmware
 ```

@@ -79,6 +79,10 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   reset relâché ; l'octet de pile écrasé par PHA est rétabli quand le 6502 atteint le PC du jeu.
   **Échap** ou **F1** : retour à TANBUG (reset, RAM conservée, écran vidé). **F12** : reset à tout moment
   (écran vidé). Hors du menu, Échap est une touche du Microtan (code `$1B`), transmise au programme.
+- **Son** (option CMake `MT_SOUND`, ON) : carte Bulldog, 2 × AY-3-8910 en `$BC00-$BC03` à 750 kHz ; sortie PWM
+  sur GPIO20 par `audio.c` du socle (22 050 Hz, échantillons à la fréquence réelle de la PWM,
+  `audio_pwm_rate_q8`). `audio_init` tourne sur le **cœur 0** (reload : cœur 1) car l'IRQ DMA d'`audio.c` appelle
+  `memset` en flash. Haut-parleur : position « son » de `SWITCH1` fermée. **Non essayé sur carte.**
 - IRQ : GPIO25 suit le drapeau clavier ; NMI (`$BFF1`) : GPIO27 bas pendant 2 cycles, 8 cycles après l'écriture.
 - Reset : RESB bas pendant 16 cycles au démarrage (bus servi sans effet de bord).
 
@@ -98,6 +102,15 @@ lecture de la RAM vidéo dans `state` et frappe déposée dans la file de touche
 | Échap **pendant un jeu** | transmis au jeu (comme sur le Microtan) : retour au moniteur avec les graphismes du jeu affichés en caractères ; quitter proprement par F1 puis Échap, ou F12 (écran vidé depuis v0.9.3) |
 | Image HDMI (800×480 à 295,2 MHz) | ✅ constaté par bmarty sur son écran |
 | Clavier USB physique | ✅ constaté par bmarty |
+
+### Son : limites connues de l'AY du socle (signalées à la session reload-emulator)
+
+- L'AY (`ay38910psg.h`) avance ses compteurs **tous les 64 cycles, de 8** : une demi-période ne vaut qu'un
+  multiple de 64 cycles. Plafond 750 000 / 128 ≈ 5 859 Hz ; une période de 0 ou 1 (≈ 47 kHz, inaudible sur
+  un vrai AY) devient un sifflement à 5,86 kHz ; les aigus sont faussés (période 17 : ≈ 1 953 Hz au lieu de
+  2 757). Constaté sur berzerk : mêmes écritures AY que MAME (84/84), fréquences ≈ 2,1 fois plus hautes.
+- L'IRQ DMA d'`audio.c` appelle `memset` (en flash) ; `critical_section_init` prend un verrou « striped »
+  partagé (cf. Trinity T-77).
 
 ## Tester sans carte (`make test-cosim`)
 

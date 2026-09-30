@@ -15,6 +15,9 @@ make host
 | `--tanex F` | ajoute TANEX avec la ROM `F` (14 Ko, `roms/mt65/tanex.rom`) ; RAM portée à 8 Ko |
 | `--load F` | instantané `.dmp`/`.m65` appliqué au cycle 0 à la place du reset (voir plus bas) |
 | `--no-keyboard` | pas de clavier : `$BFF3` lit `$7F` (connecteur vide de MAME) |
+| `--sound` | carte son Bulldog (2 × AY-3-8910 en `$BC00-$BC03`) |
+| `--wav F` | sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique `--sound` |
+| `--ay-log F` | journal des écritures `$BC00-$BC03` (cycle, adresse, valeur) |
 | `--load-boot F` | instantané démarré comme sur la carte : reset puis amorce en `$BF00` ; mêmes écrans que `--load` (14 jeux, 29 cycles plus tard) |
 | `--cycles N` | durée en cycles (750 000 = 1 s) |
 | `--type-at C:TEXTE` | frappe à partir du cycle C ; `\n` = RETURN ; une touche après acquittement du clavier et 20 000 cycles ; répétable (8 au plus) |
