@@ -79,8 +79,53 @@ de la commande `D`) : utilisable pour une cassette « rapide » (chargement dire
 de Neo6502TeleStrat), **pas** pour reproduire le signal audio. Aucun `.TAP` trouvé à ce jour (les jeux
 sont en `.m65`).
 
-## À trouver avant d'émuler
+## Format décodé (désassemblage d'XBUG, `microtan_original.rom`, 2026-09-30)
 
-Désassembler `$F510` (émission) et `$F575` (réception) : valeur de T1 pour le bit 1 et en vitesse
-rapide, trame (bits de départ/arrêt, parité), en-tête de fichier (nom, adresses), somme de contrôle.
-Émulation visée : la 6522 de TANEX (PB7/T1 en sortie, CB2 en entrée), puis cassette rapide `.TAP`.
+### Signal
+
+- Sortie : PB7, carré produit par le Timer 1 en roue libre. `$F4C8` attend une bascule (drapeau T1 de
+  l'IFR `$BFCD`). `$F4E1` choisit la demi-période : **C = 1 → latch `$0138` (314 cycles)**,
+  **C = 0 → latch `$0270` (626 cycles)**, soit deux tonalités dans un rapport 2.
+- Entrée : front montant sur CB2 (IFR bit 3). `$F53D` mesure une **période complète** avec le Timer 2
+  (relancé à `$FF0C`) : C = 1 si ≤ ≈ 780 cycles (tonalité haute), C = 0 sinon (tonalité basse).
+- **CUTS** (`$50` ≠ 0) : bit 1 = 16 demi-périodes hautes (8 périodes), bit 0 = 8 demi-périodes basses
+  (4 périodes) : ≈ 5 016 cycles par bit. En lecture, majorité sur les périodes suivantes (`$F559`).
+- **Rapide** (`$50` = 0) : une demi-période haute puis une demi-période de la tonalité du bit :
+  bit 1 = 628 cycles, bit 0 = 940 cycles ; une période mesurée par bit.
+- Amorce : tonalité haute continue (`$F4D1` : 32 × X demi-périodes à l'écriture ; `$F5A3` attend
+  12 × X périodes hautes consécutives à la lecture).
+
+### Octet (`$F510` émission, `$F575` réception)
+
+`0` (départ) · 8 bits de données, **poids faible d'abord** · **parité impaire** · `1 1 1` (3 bits d'arrêt).
+En réception : attente de la première période basse (départ), C = 1 au retour si la parité est bonne
+(sinon erreur `P`).
+
+### Fichier (commande `D`, `$F6DF` → `$F7C0` → `$F5FF`, `$F6F3`)
+
+1. amorce (≈ 7 900 demi-périodes hautes) ;
+2. **nom : 8 octets** (`$52-$59` ; au plus 6 caractères, complété d'espaces, puis `.A` pour un fichier
+   absolu, écrit en `$58-$59`) ;
+3. **adresse de fin** (poids fort, poids faible) puis **adresse de début** (poids fort, poids faible) ;
+4. silence de 255 demi-périodes hautes ;
+5. **données** de début à fin incluses ;
+6. **somme de contrôle** : somme des octets de données modulo 256, **écrite 16 fois**.
+
+C'est exactement l'ordre du format `.TAP` de l'émulateur de Geoff (nom 8, fin, début, données), sans la
+somme de contrôle. Lecture (`E`, `F`) : `$F722` attend l'amorce, lit et affiche le nom (erreur `F`),
+les adresses, puis `$F771` lit/compare chaque octet (erreurs `P`, `M`) et la somme (erreur `C`).
+Commandes de vitesse : `C` → `$50` = `$43` (CUTS), `F` → `$50` = 0 (rapide) ; `$50` vaut CUTS au démarrage.
+
+### Question ouverte : l'horloge
+
+À **750 kHz** (horloge du Microtan d'après MAME et Wikipedia), ces durées donnent des tonalités de
+**1 194 Hz et 599 Hz**, un CUTS à **≈ 150 bauds** et un mode rapide de 800 à 1 200 bits/s. À **1,5 MHz**,
+elles donnent **2 389 Hz et 1 198 Hz**, un CUTS à **≈ 300 bauds** (norme CUTS : 1 200/2 400 Hz) et un
+mode rapide de 1 600 à 2 400 bits/s, ce qui correspond aux « 300 bauds » et « ≈ 2 400 bauds » des
+manuels. Soit XBUG suppose une horloge de 1,5 MHz (l'émulateur de Geoff propose 0,75/1,5/3 MHz), soit
+une donnée m'échappe. **Non résolu** ; sans effet sur une émulation fidèle au cycle (le signal suit l'horloge).
+
+## Émulation visée
+
+6522 de TANEX (Timer 1 et PB7 en sortie, Timer 2 et CB2 en entrée), puis cassette rapide `.TAP`
+(chargement direct, avec la somme de contrôle recalculée), puis signal réel (fichiers WAV).
