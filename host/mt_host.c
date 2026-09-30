@@ -79,8 +79,9 @@ static void usage(void)
         "  --rom F            ROM moniteur 2 Ko (défaut roms/mt65/tanbug_orig.k3)\n"
         "  --charset F        jeu de caractères 2 Ko (défaut roms/mt65/charset.rom)\n"
         "  --ram N            taille RAM en octets depuis $0000 (défaut 1024)\n"
+        "  --tanex F          ajoute TANEX avec la ROM F (14 Ko, $C000-$F7FF) ; RAM portée à $2000\n"
         "  --cycles N         cycles à exécuter (défaut 2000000)\n"
-        "  --type-at C:TEXTE  frappe TEXTE à partir du cycle C (\\n = RETURN)\n"
+        "  --type-at C:TEXTE  frappe TEXTE à partir du cycle C (\\n = RETURN) ; répétable (8 au plus)\n"
         "  --screen-text F    écran final en texte (32x16)\n"
         "  --screenshot F     écran final en PGM 256x256\n"
         "  --trace F          trace par instruction\n"
@@ -91,8 +92,11 @@ int main(int argc, char **argv)
 {
     const char *rom_path = "roms/mt65/tanbug_orig.k3", *cs_path = "roms/mt65/charset.rom";
     const char *text_out = NULL, *pgm_out = NULL, *trace_out = NULL, *dump_out = NULL;
-    const char *keys = NULL;
-    uint64_t cycles = 2000000, keys_at = 0;
+    const char *tanex_path = NULL;
+    const char *key_text[8];
+    uint64_t key_at[8];
+    int key_n = 0;
+    uint64_t cycles = 2000000;
     uint32_t ram = 0x400;
 
     for (int i = 1; i < argc; i++) {
@@ -101,6 +105,7 @@ int main(int argc, char **argv)
         if      (!strcmp(a, "--rom"))         rom_path = v;
         else if (!strcmp(a, "--charset"))     cs_path = v;
         else if (!strcmp(a, "--ram"))         ram = (uint32_t)strtoul(v, NULL, 0);
+        else if (!strcmp(a, "--tanex"))       tanex_path = v;
         else if (!strcmp(a, "--cycles"))      cycles = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--screen-text")) text_out = v;
         else if (!strcmp(a, "--screenshot"))  pgm_out = v;
@@ -108,9 +113,10 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--dump-ram"))    dump_out = v;
         else if (!strcmp(a, "--type-at")) {
             char *end;
-            keys_at = strtoull(v, &end, 0);
+            if (key_n == 8) { usage(); return 2; }
+            key_at[key_n] = strtoull(v, &end, 0);
             if (*end != ':') { usage(); return 2; }
-            keys = end + 1;
+            key_text[key_n++] = end + 1;
         } else { usage(); return 2; }
         i++;
     }
@@ -119,14 +125,32 @@ int main(int argc, char **argv)
     if (load_file(rom_path, rom, sizeof rom) || load_file(cs_path, cs, sizeof cs))
         return 1;
     mt_init(&h.mt, rom, cs, ram);
+    if (tanex_path) {
+        static uint8_t trom[MT_TANEX_ROM_SIZE];
+        if (load_file(tanex_path, trom, sizeof trom))
+            return 1;
+        mt_enable_tanex(&h.mt, trom);
+    }
     cpu_init(&h.cpu, bus_read, bus_write, &h);
     cpu_reset(&h.cpu);
 
     FILE *trace = trace_out ? fopen(trace_out, "w") : NULL;
-    uint64_t next_key = keys_at;
+    /* Frappes dans l'ordre de leur cycle de départ. */
+    for (int i = 1; i < key_n; i++)
+        for (int j = i; j > 0 && key_at[j] < key_at[j - 1]; j--) {
+            uint64_t t = key_at[j]; key_at[j] = key_at[j - 1]; key_at[j - 1] = t;
+            const char *p = key_text[j]; key_text[j] = key_text[j - 1]; key_text[j - 1] = p;
+        }
+    int key_i = 0;
+    const char *keys = key_n ? key_text[0] : NULL;
+    uint64_t next_key = key_n ? key_at[0] : 0;
 
     while (h.cpu.cycles < cycles) {
-        if (keys && *keys && h.cpu.cycles >= next_key && !mt_irq(&h.mt)) {
+        if (keys && !*keys && key_i + 1 < key_n) {       /* texte suivant */
+            keys = key_text[++key_i];
+            if (next_key < key_at[key_i]) next_key = key_at[key_i];
+        }
+        if (keys && *keys && h.cpu.cycles >= next_key && !h.mt.kbd_int) {
             char c = *keys++;
             if (c == '\\' && *keys == 'n') { c = '\r'; keys++; }
             else if (c == '\n') c = '\r';
@@ -155,6 +179,6 @@ int main(int argc, char **argv)
             fclose(f);
         }
     }
-    if (keys && *keys) { fprintf(stderr, "mt_host: frappe incomplète (reste « %s »)\n", keys); rc = 1; }
+    if (keys && (*keys || key_i + 1 < key_n)) { fprintf(stderr, "mt_host: frappe incomplète (reste « %s »)\n", keys); rc = 1; }
     return rc;
 }

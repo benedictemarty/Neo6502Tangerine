@@ -11,7 +11,7 @@ PICO_SDK15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/pico-sdk
 PICO_TINYUSB15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/tinyusb
 BUILD   := build
 
-.PHONY: all references roms host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-hid test-scale test-host test-golden test-cosim clean
+.PHONY: all references roms host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
 
 all: test
 
@@ -21,15 +21,22 @@ references:
 roms:
 	./scripts/extract_roms.sh
 
-$(BUILD)/test_core: tests/test_core.c src/microtan.c src/microtan.h
+$(BUILD)/test_core: tests/test_core.c src/microtan.c src/microtan.h src/via6522.c src/via6522.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ tests/test_core.c src/microtan.c
+	$(CC) $(CFLAGS) -o $@ tests/test_core.c src/microtan.c src/via6522.c
 
-$(BUILD)/mt_host: host/mt_host.c src/microtan.c src/microtan.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
+$(BUILD)/mt_host: host/mt_host.c src/microtan.c src/microtan.h src/via6522.c src/via6522.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -I$(PHOSPHONEO)/include -o $@ host/mt_host.c src/microtan.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
+	$(CC) $(CFLAGS) -I$(PHOSPHONEO)/include -o $@ host/mt_host.c src/microtan.c src/via6522.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
 
 host: $(BUILD)/mt_host
+
+$(BUILD)/test_via: tests/test_via.c src/via6522.c src/via6522.h
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) -o $@ tests/test_via.c src/via6522.c
+
+test-via: $(BUILD)/test_via
+	./$(BUILD)/test_via
 
 $(BUILD)/test_hid_keys: tests/test_hid_keys.c src/hid_keys.c src/hid_keys.h
 	@mkdir -p $(BUILD)
@@ -85,7 +92,7 @@ test-host: $(BUILD)/mt_host
 test-golden: $(BUILD)/mt_host
 	./tests/test_golden_mame.sh
 
-test: test-roms test-core test-hid test-scale test-host test-golden test-cosim firmware-sdk15
+test: test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim firmware-sdk15
 
 clean:
 	rm -rf $(BUILD)

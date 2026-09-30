@@ -17,8 +17,8 @@ void mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint32_t
         memcpy(m->rom, rom, MT_ROM_SIZE);
     if (charset)
         memcpy(m->charset, charset, MT_CHARSET_SIZE);
-    if (ram_size > MT_IO_BASE)
-        ram_size = MT_IO_BASE;
+    if (ram_size > MT_RAM_MAX)
+        ram_size = MT_RAM_MAX;
     if (ram_size < MT_VRAM_BASE + MT_VRAM_SIZE)
         ram_size = MT_VRAM_BASE + MT_VRAM_SIZE;
     m->ram_size = ram_size;
@@ -30,6 +30,55 @@ void mt_reset(mt_machine *m)
     m->chunky = false;
     m->kbd_int = false;
     m->nmi_countdown = -1;
+    if (m->tanex) {
+        via_reset(&m->via[0]);
+        via_reset(&m->via[1]);
+        m->acia_command = m->acia_control = 0;
+    }
+}
+
+void mt_enable_tanex(mt_machine *m, const uint8_t *rom)
+{
+    m->tanex = true;
+    if (rom)
+        memcpy(m->tanex_rom, rom, MT_TANEX_ROM_SIZE);
+    if (m->ram_size < MT_TANEX_RAM_END)
+        m->ram_size = MT_TANEX_RAM_END;
+    via_init(&m->via[0]);
+    via_init(&m->via[1]);
+    mt_reset(m);
+}
+
+/* Registres TANEX : 0 = VIA n° 1, 1 = ACIA, 2 = VIA n° 2, -1 = autre. */
+MT_HOT static int tanex_io(const mt_machine *m, uint16_t addr)
+{
+    if (!m->tanex || addr < 0xBFC0 || addr > 0xBFEF)
+        return -1;
+    return (addr - 0xBFC0) >> 4;
+}
+
+/*
+ * ACIA 6551 minimale : aucune liaison série. Statut lu $60 (DSR et DCD inactifs, TDRE masqué car
+ * CTS inactif), comme MAME sans périphérique RS-232 ; donnée reçue $00.
+ */
+MT_HOT static uint8_t acia_peek(const mt_machine *m, uint16_t addr)
+{
+    switch (addr & 3) {
+    case 0:  return 0x00;
+    case 1:  return 0x60;
+    case 2:  return m->acia_command;
+    default: return m->acia_control;
+    }
+}
+
+MT_HOT static void acia_write(mt_machine *m, uint16_t addr, uint8_t value)
+{
+    switch (addr & 3) {
+    case 1: m->acia_command &= (uint8_t)~0x1F; break;          /* reset programmé */
+    case 2: m->acia_command = value; break;
+    case 3: m->acia_control = value; break;
+    default: break;                                            /* donnée émise : perdue */
+    }
 }
 
 MT_HOT static bool is_ram(const mt_machine *m, uint16_t addr)
@@ -43,6 +92,16 @@ MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)
         return m->rom[addr - MT_ROM_BASE];
     if (is_ram(m, addr))
         return m->mem[addr];
+    if (m->tanex) {
+        if (addr >= MT_TANEX_ROM_BASE)
+            return m->tanex_rom[addr - MT_TANEX_ROM_BASE];
+        switch (tanex_io(m, addr)) {
+        case 0: return via_peek(&m->via[0], (uint8_t)addr);
+        case 1: return acia_peek(m, addr);
+        case 2: return via_peek(&m->via[1], (uint8_t)addr);
+        default: break;
+        }
+    }
     if (addr >= MT_IO_BASE && (addr & 3) == 3)
         return (uint8_t)(m->kbd_ascii | (m->kbd_int ? 0x80 : 0x00));
     return 0xFF;
@@ -50,6 +109,11 @@ MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)
 
 MT_HOT uint8_t mt_read(mt_machine *m, uint16_t addr)
 {
+    switch (tanex_io(m, addr)) {
+    case 0: return via_read(&m->via[0], (uint8_t)addr);
+    case 2: return via_read(&m->via[1], (uint8_t)addr);
+    default: break;
+    }
     if (addr >= MT_IO_BASE && addr <= MT_IO_END && (addr & 3) == 0)
         m->chunky = true;               /* $BFF0 : lecture active le chunky */
     return mt_peek(m, addr);
@@ -57,6 +121,12 @@ MT_HOT uint8_t mt_read(mt_machine *m, uint16_t addr)
 
 MT_HOT void mt_write(mt_machine *m, uint16_t addr, uint8_t value)
 {
+    switch (tanex_io(m, addr)) {
+    case 0: via_write(&m->via[0], (uint8_t)addr, value); return;
+    case 1: acia_write(m, addr, value); return;
+    case 2: via_write(&m->via[1], (uint8_t)addr, value); return;
+    default: break;
+    }
     if (addr >= MT_IO_BASE && addr <= MT_IO_END) {
         switch (addr & 3) {
         case 0: m->kbd_int = false; break;                  /* acquittement clavier */
@@ -81,11 +151,16 @@ MT_HOT void mt_key(mt_machine *m, uint8_t ascii)
 
 MT_HOT bool mt_irq(const mt_machine *m)
 {
-    return m->kbd_int;
+    return m->kbd_int || (m->tanex && (via_irq(&m->via[0]) || via_irq(&m->via[1])));
 }
 
 MT_HOT bool mt_tick(mt_machine *m, int cycles)
 {
+    if (m->tanex)
+        for (int i = 0; i < cycles; i++) {
+            via_tick(&m->via[0]);
+            via_tick(&m->via[1]);
+        }
     if (m->nmi_countdown < 0)
         return false;
     m->nmi_countdown -= cycles;

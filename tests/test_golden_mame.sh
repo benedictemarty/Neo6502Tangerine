@@ -29,5 +29,31 @@ for pair in tanbug3b.k3:tanbug3b tanbug_orig.k3:tanbug31; do
         [ -s "$TMP/$bios.mame" ] && cmp -l "$TMP/$bios.mame" <(head -c 1024 "$TMP/$bios.host") | head -5
     fi
 done
+# TANEX : ROMs découpées sous les noms de MAME (notre XBUG n'a pas son empreinte : avertissement seulement) ;
+# les ROMs optionnelles absentes (FORTH, assembleur, toolkits) sont remplacées par des zéros, non utilisées.
+T="$ROOT/roms/mt65/tanex.rom"
+if [ -f "$T" ]; then
+    R="$TMP/tanex/mt65"; mkdir -p "$R"
+    cp "$ROOT/roms/mt65/tanbug_orig.k3" "$R/tanbug31.k3"; cp "$ROOT/roms/mt65/charset.rom" "$R/"
+    for part in basl.j2:0:4096 basm.h2:4096:4096 bash.d3:8192:2048 toolkit.e2:10240:2048 xbug.g2:12288:2048; do
+        IFS=: read -r name skip count <<<"$part"
+        tail -c +$((skip + 1)) "$T" | head -c "$count" > "$R/$name"
+    done
+    for f in fforth.j2:4096 fforth.h2:4096 assem12.j2:4096 hrgtkt.e2:2048 vdutkt.e2:2048 pgmtkt.e2:2048; do
+        head -c "${f#*:}" /dev/zero > "$R/${f%:*}"
+    done
+    MT_DUMP="$TMP/tanex.mame" MT_DUMP_END=0x1FFF mame mt65 -bios tanbug31 -rompath "$TMP/tanex" \
+        -keyboard "" -tanbus:0 "" -tanbus:2 "" \
+        -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 5 \
+        -autoboot_script "$ROOT/tests/mame/dump_ram.lua" >/dev/null 2>&1
+    "$HOST" --rom "$ROOT/roms/mt65/tanbug_orig.k3" --tanex "$T" --cycles 1500000 --dump-ram "$TMP/tanex.host"
+    if [ -s "$TMP/tanex.mame" ] && cmp -s "$TMP/tanex.mame" <(head -c 8192 "$TMP/tanex.host"); then
+        echo "PASS  TANEX : RAM \$0000-\$1FFF identique à MAME"; pass=$((pass+1))
+    else
+        echo "FAIL  TANEX : RAM différente de MAME"; fail=$((fail+1))
+    fi
+else
+    echo "SKIP  TANEX ($T absente)"
+fi
 echo "---- golden MAME : $pass réussi(s), $fail échec(s)"
 [ "$fail" -eq 0 ]

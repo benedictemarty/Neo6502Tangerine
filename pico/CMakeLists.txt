@@ -18,7 +18,9 @@ set(MT_ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
 set(PICODVI_PATH ${CMAKE_CURRENT_LIST_DIR}/lib/PicoDVI CACHE PATH "PicoDVI (scripts/fetch_pico_deps.sh)")
 set(MT_ROM ${MT_ROOT}/roms/mt65/tanbug_orig.k3 CACHE FILEPATH "ROM moniteur 2 Ko")
 set(MT_CHARSET ${MT_ROOT}/roms/mt65/charset.rom CACHE FILEPATH "Jeu de caractères 2 Ko")
-set(MT_RAM_SIZE 0x400 CACHE STRING "RAM depuis $0000")
+set(MT_RAM_SIZE 0x400 CACHE STRING "RAM depuis $0000 (TANEX la porte à $2000 au moins)")
+option(MT_TANEX "Carte TANEX (BASIC, XBUG, VIA, RAM jusqu'à $1FFF)" ON)
+set(MT_TANEX_ROM ${MT_ROOT}/roms/mt65/tanex.rom CACHE FILEPATH "ROM TANEX 14 Ko ($C000-$F7FF)")
 
 if (NOT EXISTS ${PICODVI_PATH}/software/libdvi/CMakeLists.txt)
     message(FATAL_ERROR "PicoDVI absent : lancer scripts/fetch_pico_deps.sh")
@@ -26,17 +28,23 @@ endif()
 add_subdirectory(${PICODVI_PATH}/software/libdvi libdvi)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+set(MT_ROM_ARGS mt_rom=${MT_ROM}:2048 mt_charset=${MT_CHARSET}:2048)
+set(MT_ROM_DEPS ${MT_ROM} ${MT_CHARSET})
+if (MT_TANEX)
+    list(APPEND MT_ROM_ARGS mt_tanex_rom=${MT_TANEX_ROM}:14336)
+    list(APPEND MT_ROM_DEPS ${MT_TANEX_ROM})
+endif()
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/mt_roms.h
-    COMMAND Python3::Interpreter ${MT_ROOT}/tools/bin2c.py ${CMAKE_CURRENT_BINARY_DIR}/mt_roms.h
-            mt_rom=${MT_ROM}:2048 mt_charset=${MT_CHARSET}:2048
-    DEPENDS ${MT_ROOT}/tools/bin2c.py ${MT_ROM} ${MT_CHARSET}
+    COMMAND Python3::Interpreter ${MT_ROOT}/tools/bin2c.py ${CMAKE_CURRENT_BINARY_DIR}/mt_roms.h ${MT_ROM_ARGS}
+    DEPENDS ${MT_ROOT}/tools/bin2c.py ${MT_ROM_DEPS}
     COMMENT "ROMs -> mt_roms.h")
 
 add_executable(microtan
     main.c
     usb_kbd.c
     ${MT_ROOT}/src/microtan.c
+    ${MT_ROOT}/src/via6522.c
     ${MT_ROOT}/src/hid_keys.c
     ${MT_ROOT}/src/scale.c
     ${CMAKE_CURRENT_BINARY_DIR}/mt_roms.h)
@@ -52,10 +60,11 @@ target_compile_definitions(microtan PRIVATE
     MT_RAM_SIZE=${MT_RAM_SIZE}
     DVI_DEFAULT_SERIAL_CONFIG=olimex_neo6502_cfg
     DVI_VERTICAL_REPEAT=1
-    DVI_MONOCHROME_TMDS=1)
+    DVI_MONOCHROME_TMDS=1
+    $<$<BOOL:${MT_TANEX}>:MT_TANEX=1>)
 
 # Avertissements bloquants pour notre code seulement (pas pour PicoDVI ni le SDK).
-set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
+set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 
 target_link_libraries(microtan

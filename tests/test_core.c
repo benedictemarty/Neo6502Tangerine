@@ -42,8 +42,8 @@ static void test_ram_size(void)
     CHECK(mt_read(&m, 0x7FFF) == 0xAB);
     mt_init(&m, rom, charset, 0x10);          /* bornée au minimum 1 Ko */
     CHECK(m.ram_size == 0x400);
-    mt_init(&m, rom, charset, 0x10000);       /* bornée sous les registres */
-    CHECK(m.ram_size == MT_IO_BASE);
+    mt_init(&m, rom, charset, 0x10000);       /* bornée sous les E/S des cartes */
+    CHECK(m.ram_size == MT_RAM_MAX);
 }
 
 static void test_rom(void)
@@ -186,6 +186,47 @@ static void test_render_line(void)
     CHECK(ok);                                  /* mt_render = mt_render_line ligne à ligne */
 }
 
+static void test_tanex(void)
+{
+    static uint8_t trom[MT_TANEX_ROM_SIZE];
+    for (int i = 0; i < MT_TANEX_ROM_SIZE; i++) trom[i] = (uint8_t)(i * 3 + 1);
+    setup();
+    CHECK(mt_read(&m, 0xC000) == 0xFF && mt_read(&m, 0xBFC0) == 0xFF);   /* sans TANEX : bus ouvert */
+    mt_enable_tanex(&m, trom);
+    CHECK(m.ram_size == MT_TANEX_RAM_END);
+    mt_write(&m, 0x1FFF, 0x42);
+    CHECK(mt_read(&m, 0x1FFF) == 0x42);                 /* RAM de TANEX */
+    CHECK(mt_read(&m, 0x2000) == 0xFF);
+    CHECK(mt_read(&m, 0xC000) == trom[0]);
+    CHECK(mt_read(&m, 0xF7FF) == trom[MT_TANEX_ROM_SIZE - 1]);
+    mt_write(&m, 0xC000, 0x00);
+    CHECK(mt_read(&m, 0xC000) == trom[0]);              /* ROM protégée */
+    CHECK(mt_read(&m, 0xF800) == rom[0]);               /* TANBUG toujours en $F800 */
+    CHECK(mt_read(&m, 0xBFCE) == 0x80);                 /* IER de la VIA n° 1 */
+    CHECK(mt_read(&m, 0xBFD1) == 0x60);                 /* statut ACIA */
+    CHECK(mt_read(&m, 0xBFD5) == 0x60);                 /* répétée */
+    CHECK(mt_read(&m, 0xBFC1) == 0xFF);                 /* joystick au repos */
+    /* Timer 1 de la VIA n° 1 -> IRQ du 6502 */
+    mt_write(&m, 0xBFCE, 0xC0);
+    mt_write(&m, 0xBFC4, 5);
+    mt_write(&m, 0xBFC5, 0);
+    CHECK(!mt_irq(&m));
+    (void)mt_tick(&m, 7);
+    CHECK(!mt_irq(&m));
+    (void)mt_tick(&m, 1);
+    CHECK(mt_irq(&m));
+    (void)mt_read(&m, 0xBFC4);
+    CHECK(!mt_irq(&m));
+    /* VIA n° 2 indépendante */
+    mt_write(&m, 0xBFE3, 0xFF);
+    CHECK(mt_read(&m, 0xBFE3) == 0xFF && mt_read(&m, 0xBFC3) == 0x00);
+    mt_write(&m, 0xBFD2, 0x0B);
+    CHECK(mt_peek(&m, 0xBFD2) == 0x0B);
+    mt_reset(&m);
+    CHECK(mt_read(&m, 0xBFE3) == 0x00 && mt_peek(&m, 0xBFD2) == 0x00);
+    CHECK(mt_read(&m, 0x1FFF) == 0x42);                 /* RAM conservée */
+}
+
 /* Avec les vraies ROMs : vecteurs de TANBUG V3B (NMI et IRQ passent par la page zéro). */
 static void test_real_rom(void)
 {
@@ -221,6 +262,7 @@ int main(void)
     test_reset();
     test_render();
     test_render_line();
+    test_tanex();
     test_real_rom();
     printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

@@ -16,10 +16,11 @@ for f in "$ELF" "$COSIM" "$HOST"; do
 done
 
 "$COSIM" "$ELF" 1500000 --dump-ram "$TMP/cosim.bin" --screen-text "$TMP/boot.txt" 2>"$TMP/boot.log"
-"$HOST" --cycles 1500000 --dump-ram "$TMP/host.bin"
-check "firmware : RAM \$0000-\$03FF identique à mt_host après 1,5 M cycles" cmp -s "$TMP/cosim.bin" <(head -c 1024 "$TMP/host.bin")
+# Le firmware est construit avec TANEX (option CMake MT_TANEX, par défaut).
+"$HOST" --tanex "$ROOT/roms/mt65/tanex.rom" --cycles 1500000 --dump-ram "$TMP/host.bin"
+check "firmware (TANEX) : RAM \$0000-\$1FFF identique à mt_host après 1,5 M cycles" cmp -s "$TMP/cosim.bin" <(head -c 8192 "$TMP/host.bin")
 check "firmware : bannière TANBUG" grep -qx "TANBUG *" "$TMP/boot.txt"
-check "firmware : message de démarrage sur l'UART" grep -q "Microtan 65 sur Neo6502" "$TMP/boot.log"
+check "firmware : message de démarrage sur l'UART (TANEX)" grep -q "Microtan 65 sur Neo6502 : RAM 8192 octets, 750000 Hz, TANEX" "$TMP/boot.log"
 
 "$COSIM" "$ELF" 3000000 --type-at '1500000:MFC00\n' --screen-text "$TMP/m.txt" 2>/dev/null
 check "firmware : clavier (file, IRQ GPIO25) -> MFC00,4C," grep -q "^MFC00,4C," "$TMP/m.txt"

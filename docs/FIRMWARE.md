@@ -32,7 +32,8 @@ pour le jour où ils passeront au SDK 2.x :
   Neo6502TeleStrat et Neo6502nes compilent la copie de PicoDVI de reload et en profitent.
 
 Options CMake : `-DMT_ROM=…` (ROM moniteur 2 Ko, défaut `roms/mt65/tanbug_orig.k3`),
-`-DMT_CHARSET=…`, `-DMT_RAM_SIZE=…` (défaut `0x400`, comme la carte seule).
+`-DMT_CHARSET=…`, `-DMT_RAM_SIZE=…` (défaut `0x400`), `-DMT_TANEX=ON|OFF` (défaut `ON` : BASIC, XBUG,
+VIA, RAM jusqu'à `$1FFF`), `-DMT_TANEX_ROM=…` (défaut `roms/mt65/tanex.rom`).
 
 ## Installer
 
@@ -63,7 +64,7 @@ Phosphoneo (`cosim_bb.c`). Environ 190 pas ARM par cycle 6502, soit ≈ 70 000 c
 
 | Test | Résultat |
 |---|---|
-| RAM `$0000-$03FF` après 1,5 M cycles | identique à `mt_host` (et donc à MAME) |
+| RAM `$0000-$1FFF` après 1,5 M cycles (TANEX) | identique à `mt_host --tanex` (et donc à MAME) |
 | Bannière | `TANBUG` |
 | UART | message de démarrage |
 | Clavier `MFC00` | `MFC00,4C,` |

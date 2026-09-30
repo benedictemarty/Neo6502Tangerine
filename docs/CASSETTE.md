@@ -1,7 +1,8 @@
 # Cassette du Microtan 65 : ce qui est vérifié
 
-État au 2026-09-30. Non émulée. Aucune référence ne l'émule : ni MAME, ni microtan65 (geo255, recherche
-de « cassette », « tape », « CUTS » : rien).
+État au 2026-09-30. Non émulée dans ce projet (la VIA de TANEX, qui la porte, l'est). **MAME l'émule**
+(`tanex.cpp` : PB7 de la VIA n° 1 → sortie, CB2 ← entrée, images `.wav`/`.flac`, média `cass`) :
+référence pour la suite. microtan65 (geo255) ne l'émule pas.
 
 ## Vérifié dans les manuels d'origine (oric.free.fr/microtan : XBUG, BASIC, TANEX)
 

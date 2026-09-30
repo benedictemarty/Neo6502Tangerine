@@ -16,3 +16,5 @@ cp "$ASSETS/charset.rom" "$ROMS/mt65/"
 # Moniteur de microtan_original.rom ($F800-$FFFF) : TANBUG de version non identifiée
 # (CRC 75e32d40, inconnu de MAME) ; fonctionne sur la carte seule, contrairement à V3B.
 tail -c 2048 "$ASSETS/rom_archive/microtan_original.rom" > "$ROMS/mt65/tanbug_orig.k3"
+# ROM de TANEX ($C000-$F7FF, 14 Ko) : BASIC (basl, basm, bash), Toolkit, XBUG, depuis microtan_original.rom.
+head -c 14336 "$ASSETS/rom_archive/microtan_original.rom" > "$ROMS/mt65/tanex.rom"

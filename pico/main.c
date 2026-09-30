@@ -30,6 +30,7 @@
 #ifndef MT_RAM_SIZE
 #define MT_RAM_SIZE 0x400
 #endif
+/* MT_TANEX : carte TANEX (ROM mt_tanex_rom de mt_roms.h, RAM jusqu'à $1FFF, deux VIA, ACIA). */
 #define MT_CLOCK_HZ       750000u               /* 6 MHz / 8, comme MAME */
 #define BATCH_US          20000u
 #define BATCH_CYCLES      (MT_CLOCK_HZ / 1000000u * BATCH_US + (MT_CLOCK_HZ % 1000000u) * BATCH_US / 1000000u)
@@ -63,7 +64,7 @@ void kbd_raw_key_up(int code) { (void)code; }
 
 static void key_service(void)
 {
-    if (key_head != key_tail && !mt_irq(&state.mt)) {
+    if (key_head != key_tail && !state.mt.kbd_int) {
         mt_key(&state.mt, key_fifo[key_head % sizeof key_fifo]);
         key_head++;
     }
@@ -153,6 +154,9 @@ int main(void)
 
     (void)diag_layout[0];                       /* conservé par l'éditeur de liens pour les outils hôte */
     mt_init(&state.mt, mt_rom, mt_charset, MT_RAM_SIZE);
+#ifdef MT_TANEX
+    mt_enable_tanex(&state.mt, mt_tanex_rom);
+#endif
     video_tables();
 
     dvi0.timing = &DVI_TIMING;
@@ -161,7 +165,8 @@ int main(void)
     hw_set_bits(&bus_ctrl_hw->priority, BUSCTRL_BUS_PRIORITY_PROC1_BITS);
     multicore_launch_core1(core1_main);
 
-    printf("Microtan 65 sur Neo6502 : RAM %u octets, %u Hz\n", (unsigned)MT_RAM_SIZE, (unsigned)MT_CLOCK_HZ);
+    printf("Microtan 65 sur Neo6502 : RAM %u octets, %u Hz%s\n", (unsigned)state.mt.ram_size, (unsigned)MT_CLOCK_HZ,
+           state.mt.tanex ? ", TANEX" : "");
     bus_init();
     cpu_reset();
 

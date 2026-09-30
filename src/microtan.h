@@ -7,12 +7,21 @@
  *   $BFF0-$BFFF  registres (répétés modulo 4)
  *   $F800-$FFFF  ROM moniteur (2 Ko)
  *   ailleurs     bus ouvert : lecture $FF, écriture ignorée
+ *
+ * Avec TANEX (mt_enable_tanex, référence MAME tanex.cpp) :
+ *   $0400-$1FFF  RAM de TANEX (ram_size porté à $2000 au moins)
+ *   $BFC0-$BFCF  VIA 6522 n° 1 (port A : joystick ; PB7 : sortie cassette ; CB2 : entrée cassette)
+ *   $BFD0-$BFD3  ACIA 6551 (série), répétée jusqu'à $BFDF ; minimale (voir microtan.c)
+ *   $BFE0-$BFEF  VIA 6522 n° 2
+ *   $C000-$F7FF  ROM de TANEX (BASIC, Toolkit, XBUG : 14 Ko)
  */
 #ifndef MICROTAN_H
 #define MICROTAN_H
 
 #include <stdbool.h>
 #include <stdint.h>
+
+#include "via6522.h"
 
 #define MT_ROM_BASE      0xF800
 #define MT_ROM_SIZE      0x0800
@@ -26,6 +35,10 @@
 #define MT_SCREEN_W      (MT_COLS * 8)
 #define MT_SCREEN_H      (MT_ROWS * 16)
 #define MT_NMI_DELAY     8          /* cycles entre l'écriture $BFF1 et la NMI */
+#define MT_RAM_MAX       0xBC00     /* au-delà : E/S des cartes et ROM */
+#define MT_TANEX_ROM_BASE 0xC000
+#define MT_TANEX_ROM_SIZE 0x3800
+#define MT_TANEX_RAM_END  0x2000
 
 typedef struct {
     uint8_t  mem[0x10000];          /* RAM (seule la zone < ram_size est utilisée) */
@@ -38,17 +51,23 @@ typedef struct {
     bool     kbd_int;               /* drapeau d'interruption clavier (ligne IRQ) */
     uint8_t  keypad_col;
     int      nmi_countdown;         /* < 0 : aucune NMI en attente */
+    bool     tanex;                 /* carte TANEX présente */
+    uint8_t  tanex_rom[MT_TANEX_ROM_SIZE];
+    via6522  via[2];                /* VIA n° 1 ($BFC0), n° 2 ($BFE0) */
+    uint8_t  acia_command, acia_control;
 } mt_machine;
 
 void    mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint32_t ram_size);
 void    mt_reset(mt_machine *m);
+/* Ajoute TANEX : ROM de 14 Ko pour $C000-$F7FF, RAM jusqu'à $1FFF, deux VIA, ACIA. */
+void    mt_enable_tanex(mt_machine *m, const uint8_t *rom);
 
 uint8_t mt_read(mt_machine *m, uint16_t addr);   /* accès CPU, avec effets de bord */
 uint8_t mt_peek(const mt_machine *m, uint16_t addr); /* lecture sans effet de bord */
 void    mt_write(mt_machine *m, uint16_t addr, uint8_t value);
 
 void    mt_key(mt_machine *m, uint8_t ascii);    /* frappe clavier ASCII */
-bool    mt_irq(const mt_machine *m);             /* état de la ligne IRQ (actif = true) */
+bool    mt_irq(const mt_machine *m);             /* ligne IRQ : clavier, VIA, ACIA (actif = true) */
 bool    mt_tick(mt_machine *m, int cycles);      /* avance le temps ; true si une NMI doit être émise */
 
 /* Rendu 256x256, un octet par pixel (0 ou 1). */

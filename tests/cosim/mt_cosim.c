@@ -5,7 +5,8 @@
  *
  *   mt_cosim microtan.elf CYCLES [--type-at C:TEXTE] [--dump-ram F] [--screen-text F]
  *
- * La RAM 6502 est lue dans la SRAM émulée (state + diag_layout[0], exportés par le firmware).
+ * La RAM 6502 est lue dans la SRAM émulée (state + diag_layout[0], exportés par le firmware) ;
+ * --dump-ram écrit $0000-$1FFF.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -64,7 +65,7 @@ int main(int argc, char **argv)
     if (dump) {
         FILE *f = fopen(dump, "wb");
         if (!f) return 1;
-        for (unsigned a = 0; a < 0x400; a++) fputc(cosim_bb_peek_ram((uint16_t)a), f);
+        for (unsigned a = 0; a < 0x2000; a++) fputc(cosim_bb_peek_ram((uint16_t)a), f);   /* RAM de base + TANEX */
         fclose(f);
     }
     if (text) {

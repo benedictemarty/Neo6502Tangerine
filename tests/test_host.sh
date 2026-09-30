@@ -33,6 +33,19 @@ check "déterminisme (deux exécutions identiques)" bash -c "
   '$HOST' --rom '$ROM' --cycles 3000000 --type-at '1500000:MFC00\n' --dump-ram '$TMP/b.bin' &&
   cmp -s '$TMP/a.bin' '$TMP/b.bin'"
 
+TANEX="$ROOT/roms/mt65/tanex.rom"
+if [ -f "$TANEX" ]; then
+    "$HOST" --rom "$ROM" --tanex "$TANEX" --cycles 20000000 --type-at '1500000:GE2ED\n' --type-at '3000000:\n' \
+        --type-at '4500000:\n' --type-at '12000000:PRINT 6*7\n' --screen-text "$TMP/basic.txt"
+    check "TANEX : BASIC Microsoft démarre (GE2ED)" grep -q "MICROSOFT" "$TMP/basic.txt"
+    check "TANEX : PRINT 6*7 -> 42" grep -q "^ 42 *$" "$TMP/basic.txt"
+    "$HOST" --rom "$ROM" --tanex "$TANEX" --cycles 100000 --dump-ram "$TMP/t.bin"
+    check "TANEX : ROM en \$C000-\$F7FF" cmp -s "$TANEX" <(head -c 63488 "$TMP/t.bin" | tail -c 14336)
+    check "TANEX : ROM de taille incorrecte refusée" bash -c "! '$HOST' --tanex '$ROM'"
+else
+    echo "SKIP  TANEX ($TANEX absente)"
+fi
+
 check "option inconnue refusée" bash -c "! '$HOST' --inconnue x"
 check "ROM absente signalée" bash -c "! '$HOST' --rom /nonexistent"
 

@@ -48,6 +48,7 @@ Récupéré par `scripts/fetch_references.sh` dans `references/geoff-site/` (non
 | `mt65/tanbug3b.k3` | 2 Ko | TANBUG V3B, extrait de `$F800–$FFFF` de `microtan.rom` | ✅ SHA1 `b37cddf9…` |
 | `mt65/charset.rom` | 2 Ko | jeu de caractères | ✅ SHA1 `a3a2f741…` |
 | `microtan.rom` | 16 Ko | BASIC D3 modifié + XBUG + TANBUG V3B | – |
+| `mt65/tanex.rom` | 14 Ko | `$C000-$F7FF` de `microtan_original.rom` : BASIC (`basl`, `basm`, `bash`), Toolkit, XBUG — ROM TANEX de `mt_host --tanex` et du firmware | ✅ sauf XBUG (autre version) |
 | `microtan_original.rom` | 16 Ko | ROM de l'émulateur Windows v1.1 de Geoff (`Microtan.ROM`) ; TANBUG non identifié (CRC `75e32d40`) ; blocs BASIC `basl`, `basm`, `bash` et `toolkit` identiques à MAME | ❌ inconnu |
 | `mt65/tanbug_orig.k3` | 2 Ko | moniteur extrait de `$F800–$FFFF` de `microtan_original.rom` ; fonctionne sur la carte seule | ❌ inconnu (se comporte comme MAME) |
 | `tandos.rom` | 4 Ko | contrôleur TANDOS | – |

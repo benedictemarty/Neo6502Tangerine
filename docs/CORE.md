@@ -9,13 +9,14 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
 | Fonction | Rôle |
 |---|---|
 | `mt_init(m, rom, charset, ram_size)` | ROM 2 Ko, jeu de caractères 2 Ko, RAM depuis `$0000` (bornée entre `$0400` et `$BFF0`) |
-| `mt_reset(m)` | coupe le chunky, l'IRQ clavier et la NMI en attente ; la RAM est conservée |
+| `mt_reset(m)` | coupe le chunky, l'IRQ clavier et la NMI en attente, remet les VIA et l'ACIA à zéro ; la RAM est conservée |
+| `mt_enable_tanex(m, rom)` | ajoute TANEX : ROM 14 Ko en `$C000-$F7FF`, RAM jusqu'à `$1FFF`, VIA `$BFC0`/`$BFE0`, ACIA `$BFD0` |
 | `mt_read(m, addr)` | lecture CPU, avec effets de bord (`$BFF0` active le chunky) |
 | `mt_peek(m, addr)` | lecture sans effet de bord (débogueur, tests) |
 | `mt_write(m, addr, v)` | écriture CPU ; ROM et bus ouvert ignorés |
 | `mt_key(m, ascii)` | frappe : code sur 7 bits, lève l'IRQ |
-| `mt_irq(m)` | état de la ligne IRQ |
-| `mt_tick(m, cycles)` | avance le temps ; renvoie `true` une fois quand la NMI retardée doit partir |
+| `mt_irq(m)` | état de la ligne IRQ : clavier, VIA n° 1 et n° 2 |
+| `mt_tick(m, cycles)` | avance le temps (VIA comprises) ; renvoie `true` une fois quand la NMI retardée doit partir |
 | `mt_render(m, pixels)` | image 256×256, un octet (0/1) par pixel |
 | `mt_render_line(m, y, bytes)` | ligne y : 32 octets, bit 7 à gauche (rendu ligne à ligne du firmware) |
 
@@ -35,8 +36,19 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
 - Codes `$80-$FF` hors chunky : générateur de caractères programmable, non émulé (vide).
 - Vecteurs de TANBUG V3B : NMI → `$0007`, RESET → `$FC00`, IRQ → `$0004` (sauts en page zéro).
 
+## TANEX (`src/via6522.c` et `microtan.c`, d'après MAME `tanex.cpp`, `6522via.cpp`, `mos6551.cpp`)
+
+- VIA 6522 avancée à chaque cycle, synchronisation des timers de MAME : interruption N + 3 cycles après
+  l'écriture du compteur, relecture = cycles restants − 3 ; roue libre avec PB7 ; T2 monocoup ;
+  lignes CA1, CB1, CB2 (fronts selon le PCR) ; latches à la mise sous tension `$B5F3`/`$FFFF` (MAME).
+- Port A de la VIA n° 1 : joystick, `$FF` au repos (actif bas : bouton 1, 2, gauche, haut, droite, bas
+  sur les bits 2-7).
+- ACIA 6551 : statut lu `$60` (comme MAME sans périphérique série), donnée `$00`, commande et contrôle
+  mémorisés ; aucune transmission.
+- Non modélisés : registre à décalage de la VIA, comptage d'impulsions PB6, poignées de main CA2/CB2.
+
 ## Écarts connus avec MAME
 
 - MAME remplit la RAM vidéo au hasard au démarrage ; le cœur la met à zéro (déterminisme).
 - Clavier hexa (`$BFF2`) : colonne mémorisée, lecture de rangée non émulée.
-- Pas de carte d'extension (TANEX, TANRAM, son) : MAME `mt65` en installe par défaut.
+- TANEX est comparée à MAME ; TANRAM et la carte son ne sont pas émulées (retirées de MAME pour la comparaison).
