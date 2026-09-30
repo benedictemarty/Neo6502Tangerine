@@ -12,6 +12,7 @@
 
 #include "hardware/clocks.h"
 #include "hardware/structs/bus_ctrl.h"
+#include "hardware/structs/systick.h"
 #include "hardware/vreg.h"
 #include "pico/multicore.h"
 #include "pico/stdlib.h"
@@ -109,6 +110,8 @@ static void video_tables(void)
         line_of[d] = (uint8_t)sc_source_line(d, FRAME_HEIGHT);
 }
 
+/* Le cœur 1 ne doit exécuter aucun code en flash (rendu, IRQ DMA) : quand le cœur 0 sollicite la flash
+ * (USB, jeux), un accès XIP s'allonge et la ligne n'est pas prête à temps (trait rouge de PicoDVI). */
 static void __not_in_flash_func(render_line)(int d, uint32_t *tmdsbuf)
 {
     uint8_t bytes[MT_COLS];
@@ -117,17 +120,28 @@ static void __not_in_flash_func(render_line)(int d, uint32_t *tmdsbuf)
     tmds_encode_1bpp(pixels, tmdsbuf, FRAME_WIDTH);
 }
 
+/* Mesures du cœur 1, lues par la sonde (tools/carte.py video) : durée maximale du rendu d'une ligne
+ * (cycles SysTick du cœur 1), images rendues, lignes où PicoDVI avait émis une ligne rouge (retard). */
+volatile uint32_t diag_line_max, diag_frames, diag_late;
+
 static void __not_in_flash_func(core1_main)(void)
 {
+    systick_hw->rvr = 0x00FFFFFF;
+    systick_hw->csr = 0x5;                      /* horloge processeur, sans interruption */
     dvi_register_irqs_this_core(&dvi0, DMA_IRQ_0);
     dvi_start(&dvi0);
     for (;;) {
         for (int d = 0; d < FRAME_HEIGHT; d++) {
             uint32_t *tmdsbuf;
             queue_remove_blocking_u32(&dvi0.q_tmds_free, &tmdsbuf);
+            uint32_t t0 = systick_hw->cvr;
             render_line(d, tmdsbuf);
+            uint32_t dt = (t0 - systick_hw->cvr) & 0x00FFFFFF;
+            if (dt > diag_line_max) diag_line_max = dt;
             queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
+            if (dvi0.late_scanline_ctr) diag_late++;   /* PicoDVI a émis une ligne rouge, pas encore rattrapée */
         }
+        diag_frames++;
     }
 }
 
@@ -248,6 +262,7 @@ int main(void)
     tusb_init();
 
     (void)diag_layout[0];                       /* conservé par l'éditeur de liens pour les outils hôte */
+    (void)diag_line_max; (void)diag_frames; (void)diag_late;
     mt_init(&state.mt, mt_rom, mt_charset, MT_RAM_SIZE);
 #ifdef MT_TANEX
     mt_enable_tanex(&state.mt, mt_tanex_rom);

@@ -22,15 +22,28 @@ void sc_init(uint32_t table[256])
 
 SC_HOT void sc_line(const uint32_t table[256], const uint8_t bytes[32], uint32_t *words, int width)
 {
-    memset(words, 0, (size_t)width / 8);
-    unsigned bit = (unsigned)(width - 256 * SC_SCALE_X) / 2;
-    for (int col = 0; col < 32; col++, bit += 8 * SC_SCALE_X) {
-        uint32_t v = table[bytes[col]];
-        unsigned w = bit >> 5, sh = bit & 31;
-        words[w] |= v << sh;
-        if (sh > 32 - 8 * SC_SCALE_X)
-            words[w + 1] |= v >> (32 - sh);
+    /* Chaque mot est écrit une seule fois (accumulateur), sans remise à zéro préalable : pas de memset,
+     * qui est en flash sur le RP2040 ; le cœur 1 (vidéo) ne doit rien exécuter en flash, sinon, quand le
+     * cœur 0 sollicite la flash (USB, clavier, jeux), la ligne arrive en retard (trait rouge). */
+    static volatile uint32_t zero;                    /* lu à chaque tour : GCC n'en fait pas un memset */
+    int left = (width - 256 * SC_SCALE_X) / 2;       /* pixels de marge à gauche */
+    int w = 0;
+    while (left >= 32) { words[w++] = zero; left -= 32; }
+    uint32_t acc = 0;                                 /* bits pas encore écrits */
+    int n = left;                                     /* nombre de ces bits (les premiers sont la marge) */
+    for (int col = 0; col < 32; col++) {
+        uint32_t v = table[bytes[col]];               /* 8 * SC_SCALE_X = 24 bits */
+        if (n + 8 * SC_SCALE_X < 32) {
+            acc |= v << n;
+            n += 8 * SC_SCALE_X;
+        } else {
+            words[w++] = acc | (v << n);              /* n > 0 ici : n + 24 >= 32 */
+            acc = n ? v >> (32 - n) : 0;
+            n = n + 8 * SC_SCALE_X - 32;
+        }
     }
+    if (w < width / 32) { words[w++] = acc; }         /* reste de l'image puis marge droite */
+    while (w < width / 32) words[w++] = zero;
 }
 
 int sc_source_line(int d, int height)

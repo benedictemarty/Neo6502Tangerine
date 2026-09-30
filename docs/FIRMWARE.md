@@ -53,7 +53,22 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 | core | Rôle |
 |---|---|
 | core0 | bus 6502 en bit-bang (`bus.h`, donnée de lecture tenue jusqu'à la descente de PHI2), lots de 15 000 cycles toutes les 20 ms (750 kHz en moyenne), TinyUSB, file de touches |
-| core1 | DVI : chaque ligne rendue à la volée (`mt_render_line` + `sc_line`) puis encodée TMDS 1 bpp |
+| core1 | DVI : chaque ligne rendue à la volée (`mt_render_line` + `sc_line`) puis encodée TMDS 1 bpp ; 6 tampons TMDS |
+
+### Traits rouges (v0.9.4)
+
+PicoDVI émet une ligne rouge quand aucune ligne n'est prête (`dvi.c` : « No valid scanline was ready »).
+Signalés par bmarty pendant la frappe et certains jeux. Mesures sur la carte (`carte.py video`, compteur
+SysTick du cœur 1) : `sc_line` appelait **`memset`, en flash** (et GCC recréait l'appel à partir d'une
+boucle de mise à zéro) ; dès que le cœur 0 sollicitait la flash, la ligne prenait jusqu'à 70 µs pour 31 µs
+disponibles. Corrigé : `sc_line` écrit chaque mot une fois (accumulateur), aucun appel en flash dans le
+chemin du cœur 1 (vérifié à l'objdump) ; une ligne se rend en 12,6 µs (24 avant). Sans répétition verticale,
+3 tampons ne laissent qu'une ligne d'avance (2 sont retenus par le pipeline DMA) : `DVI_N_TMDS_BUFFERS=6`.
+Écartés par la mesure : IRQ en flash sur le cœur 1 (seule `DMA_IRQ_0`, en RAM), verrous PicoDVI partagés
+(dédiés). Jeux : 0 ligne rouge en régime établi (Defender, Invaders, Moon Cresta). **Frappe au clavier :
+plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 1
+(`BUSCTRL_BUS_PRIORITY_PROC1_BITS`, remède de Trinity) est en place depuis v0.5.0. Diagnostic commun :
+`~/reload-emulator/docs/STRATEGIE-NEO6502.md`, section 3 bis.
 
 - Clavier : les touches entrent dans une file de 16 ; la suivante n'est délivrée qu'après
   l'acquittement de la précédente par TANBUG (écriture `$BFF0`). Lettres en majuscules, Maj pour

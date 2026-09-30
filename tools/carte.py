@@ -9,6 +9,7 @@
   tools/carte.py jeu N            comme la lettre du jeu N (0 = A) quand le menu est ouvert
   tools/carte.py quitter          comme Échap dans le menu (retour à TANBUG)
   tools/carte.py reset            comme F12
+  tools/carte.py video            mesures du cœur 1 (durée max d'une ligne, images, lignes rouges)
 
 Une session à la fois ; annoncer la prise et la restitution de la carte (bmarty attribue).
 """
@@ -69,7 +70,7 @@ def flash():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("flasher", "ecran", "taper", "menu", "jeu", "reset", "quitter"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("flasher", "ecran", "taper", "menu", "jeu", "reset", "quitter", "video"):
         sys.exit(__doc__)
     if sys.argv[1] == "flasher":
         flash()
@@ -79,6 +80,14 @@ if __name__ == "__main__":
         request(syms(), "req_menu", 1)
     elif sys.argv[1] == "jeu":
         request(syms(), "req_game", int(sys.argv[2]))
+    elif sys.argv[1] == "video":
+        s = syms()
+        out = ocd("".join(f'puts "{n} [read_memory {s[n]:#x} 32 1]"\n' for n in ("diag_line_max", "diag_frames", "diag_late")))
+        for l in out.splitlines():
+            if l.startswith("diag_"):
+                n, v = l.split()
+                v = int(v, 0)
+                print(f"{n:15} {v:10d}" + (f"  ({v / 295.2:.1f} µs)" if n == "diag_line_max" else ""))
     elif sys.argv[1] == "quitter":
         request(syms(), "req_leave", 1)
     elif sys.argv[1] == "reset":

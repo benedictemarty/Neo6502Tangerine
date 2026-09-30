@@ -83,6 +83,7 @@ target_compile_definitions(microtan PRIVATE
     DVI_DEFAULT_SERIAL_CONFIG=olimex_neo6502_cfg
     DVI_VERTICAL_REPEAT=1
     DVI_MONOCHROME_TMDS=1
+    DVI_N_TMDS_BUFFERS=6        # 2 retenus par le pipeline DMA : 4 lignes d'avance (sans répétition verticale, 31 µs par ligne)
     $<$<BOOL:${MT_TANEX}>:MT_TANEX=1>)
 
 # Avertissements bloquants pour notre code seulement (pas pour PicoDVI ni le SDK).
