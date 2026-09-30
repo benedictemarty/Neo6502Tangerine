@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
 /*
  * mt_host : Microtan 65 sur PC, headless.
  * CPU : cœur 65C02 de Phosphoneo (validé SingleStepTests), un accès bus par cycle.

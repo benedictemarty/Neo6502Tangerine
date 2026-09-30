@@ -1,3 +1,4 @@
+-- SPDX-License-Identifier: EUPL-1.2
 -- Dump $0000-$03FF de MAME mt65 après 2 s émulées (1 500 000 cycles à 750 kHz).
 -- MAME remplit la RAM vidéo au hasard au démarrage (video_start) ; mt_host la met à zéro.
 -- Le script est exécuté après video_start et avant la première instruction : on remet à zéro ici.

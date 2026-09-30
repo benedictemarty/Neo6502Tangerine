@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
 /*
  * Cœur portable de la carte Microtan 65 (sans dépendance Pico ni hôte).
  *

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
 /* Tests unitaires du cœur Microtan (src/microtan.c). */
 #include "../src/microtan.h"
 

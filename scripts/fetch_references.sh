@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: EUPL-1.2
 # Récupère les émulateurs de référence (non versionnés) dans references/.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

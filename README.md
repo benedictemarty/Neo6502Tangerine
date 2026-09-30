@@ -43,3 +43,7 @@ mame mt65 -rompath roms -bios tanbug3b
 - `docs/` : documentation
 - `roms/` : ROMs (non versionnées, sauf `SHA1SUMS`)
 - `references/` : clones des émulateurs de référence (non versionnés)
+
+## Licence
+
+[EUPL-1.2](LICENSE). Les ROMs (firmware Tangerine d'origine) ne sont pas distribuées ; seules leurs empreintes le sont (`roms/SHA1SUMS`).

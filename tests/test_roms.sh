@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: EUPL-1.2
 # Vérifie l'intégrité des ROMs et leur conformité aux empreintes attendues par MAME.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

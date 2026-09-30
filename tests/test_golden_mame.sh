@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: EUPL-1.2
 # Comparaison golden : RAM $0000-$03FF après le démarrage de TANBUG, MAME mt65 contre mt_host.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

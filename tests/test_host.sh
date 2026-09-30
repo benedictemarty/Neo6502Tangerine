@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: EUPL-1.2
 # Tests de bout en bout de mt_host : démarrage de TANBUG, frappe clavier, commande M.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: EUPL-1.2
 # Copie les ROMs de references/microtan65/assets vers roms/ et extrait le jeu MAME mt65.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"

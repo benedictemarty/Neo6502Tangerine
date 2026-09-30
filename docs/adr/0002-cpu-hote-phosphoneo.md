@@ -23,6 +23,6 @@ des projets Neo6502 de l'auteur, et non validé dans cet écosystème.
 ## Conséquences
 
 - `make host` exige un clone de Phosphoneo (variable `PHOSPHONEO`).
-- **Licence** : Phosphoneo est sous EUPL-1.2. Le binaire `mt_host` lie ce code ; la licence du projet
-  Neo6502Tangerine reste à choisir (EUPL-1.2 serait cohérente).
+- **Licence** : Phosphoneo est sous EUPL-1.2 ; le projet Neo6502Tangerine a adopté la même licence
+  (décision du 2026-09-30, fichier `LICENSE`).
 - Le firmware RP2040 (`pico/`) n'utilise pas ce cœur : sur carte, le 6502 est réel.
