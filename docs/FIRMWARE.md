@@ -9,6 +9,25 @@ make pico-deps      # PicoDVI (fork vsladkov, commit 7e15fb8) dans pico/lib, cor
 make firmware       # build/pico/microtan.uf2 (pico-sdk 2.2.0 dans ~/pico-sdk, arm-none-eabi-gcc)
 ```
 
+SDK : 2.2.0 par défaut ; le firmware compile aussi avec le 1.5.1 des autres projets Neo6502
+(`make firmware-sdk15`, SDK et TinyUSB de reload-emulator).
+
+### Correctif PicoDVI (`dma_debug_channel_hw_t.tcr`)
+
+Le pico-sdk 2.0 a renommé `tcr` en `dbg_tcr`. `scripts/fetch_pico_deps.sh` remplace l'accès dans
+`libdvi/dvi.c` par une macro choisie à la compilation :
+
+```c
+#if PICO_SDK_VERSION_MAJOR >= 2
+#define DVI_DMA_DBG_TCR dbg_tcr
+#else
+#define DVI_DMA_DBG_TCR tcr
+#endif
+```
+
+Les autres projets de l'auteur (reload-emulator, Neo6502TeleStrat, Neo6502nes, Neo6502Trinity) compilent
+avec le SDK 1.5.1 et ne sont pas touchés ; ce correctif leur servira s'ils passent au SDK 2.x.
+
 Options CMake : `-DMT_ROM=…` (ROM moniteur 2 Ko, défaut `roms/mt65/tanbug_orig.k3`),
 `-DMT_CHARSET=…`, `-DMT_RAM_SIZE=…` (défaut `0x400`, comme la carte seule).
 

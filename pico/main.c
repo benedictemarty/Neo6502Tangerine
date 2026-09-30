@@ -7,6 +7,7 @@
  * Symboles lus par la co-simulation Phosphoneo (cosim_bb) : state, diag_layout, kbd_raw_key_down.
  */
 #include <stddef.h>
+#include <stdio.h>
 #include <string.h>
 
 #include "hardware/clocks.h"
