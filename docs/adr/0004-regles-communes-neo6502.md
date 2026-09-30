@@ -20,7 +20,7 @@ troisième est réglé en v0.6.2 (TinyUSB 0.21.0).
 | 3 | `DVI_VERTICAL_REPEAT` = 2 | **1** : 256 lignes Microtan ne tiennent pas dans 480 / 2 = 240 ; mise à l'échelle 480/256 (ADR 0003) | **écart justifié** |
 | 4 | `PICO_HEAP_SIZE=0x5800` | ajouté en v0.6.1 | ✅ |
 | 5 | code par cycle en RAM | `run_cycles`, `mt_*`, `via_*`, rendu de ligne : `.time_critical` / `__not_in_flash_func` | ✅ |
-| 6 | donnée de lecture tenue jusqu'à la descente de PHI2 ; PIO par défaut | donnée tenue (v0.6.1) ; bus en **bit-bang SIO** | ✅ / **écart** : le bit-bang permet `mt_tick` à chaque cycle (NMI, VIA au cycle près) et la co-simulation par `cosim_bb` de Phosphoneo sans modification ; 750 kHz laisse ≈ 390 cycles RP2040 par cycle 6502 |
+| 6 | donnée de lecture tenue jusqu'à la descente de PHI2 ; PIO par défaut | donnée tenue (v0.6.1) ; bus en **bit-bang SIO** | ✅ / **écart** : le bit-bang permet la co-simulation par `cosim_bb` de Phosphoneo sans modification (le PIO du socle permettrait aussi `mt_tick` à chaque cycle) ; 750 kHz laisse ≈ 390 cycles RP2040 par cycle 6502 |
 | 7 | TinyUSB 0.21.0, énumération 512, etc. | TinyUSB **0.21.0** (`~/neo-deps/tinyusb-0.21`, sinon celui de reload ; v0.6.2), `CFG_TUH_ENUMERATION_BUFSIZE` 512 (v0.6.1) ; clavier seul | ✅ ; pour la clé USB (TANDOS, `.TAP`) : montage hors rappels, délai par transfert, tables par emplacement |
 | 8 | son : horloge fractionnaire, mélange entier | pas encore de son | à appliquer (AY-3-8910) |
 | 9 | démarrage sans clé ; Pause → firmware Neo6502 | pas de clé ; pas de multiboot | Pause/multiboot à faire |
@@ -30,8 +30,10 @@ troisième est réglé en v0.6.2 (TinyUSB 0.21.0).
 
 - **A. Adopter le socle** (`reload-emulator/platforms/rp2040/src`, via `RELOAD_DIR`) : bus, USB, son,
   stockage, menu, multiboot partagés. Coûts : pico-sdk 1.5.1 du socle (le firmware compile déjà avec,
-  `make firmware-sdk15`) ; interface système (`*_tick`, `render_line`) à respecter ; bus PIO par défaut, à
-  confronter au besoin de `mt_tick` par cycle et à la co-simulation `cosim_bb`.
+  `make firmware-sdk15`) ; interface système (`*_tick`, `render_line`) à respecter ; bus PIO par défaut.
+  Précision de la session reload-emulator (2026-09-30) : le bus PIO du socle sert aussi chaque cycle de PHI2
+  (le BBC y fait tourner VIA et interruptions au cycle), donc `mt_tick` par cycle y reste possible ; seule la
+  co-simulation serait à adapter (`cosim.c` de Phosphoneo gère le PIO du firmware Neo6502, pas `cosim_bb`).
 - **B. Rester autonome et appliquer les règles** : cet ADR tient la liste des écarts ; les correctifs du
   socle doivent être reportés à la main (le risque que la stratégie veut éliminer).
 
