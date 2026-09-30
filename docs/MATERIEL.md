@@ -1,0 +1,42 @@
+# Matériel du Microtan 65 : E/S et périphériques
+
+Sources : Wikipedia « Tangerine Microtan 65 » (consulté le 2026-09-30) ; MAME `src/mame/tangerine/*`,
+`src/devices/bus/tanbus/*` ; microtan65 (geo255) `src/system.c`, `src/colour_vdu.c`.
+Colonne « Projet » : ✅ émulé, – non émulé.
+
+## Carte de base
+
+| Élément | Détail | Projet |
+|---|---|---|
+| CPU | 6502 NMOS à 750 kHz (6 MHz / 8 : horloge pixel de 6 MHz, seul le 6502 à 1 MHz existait) | ✅ (W65C02S réel sur carte ; 65C02 Phosphoneo sur PC) |
+| RAM | 1 Ko (`$0000-$03FF`, dont vidéo `$0200-$03FF`) | ✅ |
+| ROM | moniteur TANBUG 1 Ko, puis 2 Ko (`$F800-$FFFF`) | ✅ |
+| Vidéo | 32×16 texte monochrome, 64×64 en graphismes chunky ; modulateur RF ; sans scintillement (accès vidéo pendant les cycles internes du 6502) | ✅ (HDMI) |
+| Clavier | ASCII (MT009) ou pavé hexa 20 touches (MT006) | ✅ ASCII via USB ; – pavé hexa |
+| Registres | `$BFF0-$BFF3` (répétés jusqu'à `$BFFF`), voir [CORE.md](CORE.md) | ✅ |
+
+TANBUG : `M` (examiner/modifier la mémoire), `L` (lister un bloc), `G` (exécuter), `R` (registres),
+`S` (pas à pas), plus points d'arrêt et copie de mémoire (Wikipedia).
+
+## Extensions Tangerine
+
+| Carte | Contenu | Adresses (MAME) | Projet |
+|---|---|---|---|
+| TANEX | 7 Ko RAM ; 5 supports d'EPROM (BASIC, XBUG…) ; 2 VIA 6522 ; UART 6551 : **interface cassette** (CUTS 300 bauds et 2400 bauds) et **liaison série** | RAM `$0400-$1FFF`, VIA `$BFC0`/`$BFE0`, ACIA `$BFD0`, ROM `$C000-$F7FF` | – |
+| TANRAM | 40 Ko (32 Ko dynamique + 8 Ko statique) ; jusqu'à 48 Ko au total | `$2000-$BBFF` | – |
+| Graphismes | 256×256 pixels (TANHRG monochrome, TANHRGC couleur) | – | – |
+| TANDOS 65 | contrôleur de disquettes (FD1793, 4 lecteurs 5¼" dans MAME) ; TANFORTH sur disque | – | – |
+| Carte mère système | 12 connecteurs d'extension ; boîtier « System Rack » noir et argent | – | – |
+
+## Cartes d'autres fabricants (MAME, microtan65)
+
+Son : Bulldog (2 × AY-3-8910, `$BC00-$BC03`), ETI (3 PIA + 6 DAC0800). Horloges : ETI RTC
+(`$BC30-$BC3F`), Microtanic RTC. Vidéo : Colour VDU Mousepacket (`$A000-$A7FF`, visée par TANBUG V3B),
+Colour VDU Ralph Allen, Microtanic Video 80/82. Mémoire : TUG 64K, Ralph Allen 32K, cartes TUG.
+Disquettes : Ralph Allen (FD1793). Graphismes : TUG Programmable Graphic Module.
+
+## Non vérifié
+
+- Adresse du son « Space Invasion » : `$BC04` (MAME, avec « (?) ») ou `$BC80` (microtan65).
+- Brochage détaillé des VIA de TANEX (MAME : joystick 4 directions sur le port A du VIA n° 1).
+- Prix de 1981 (Wikipedia) : 79,35 £ en kit, 90,85 £ monté.
