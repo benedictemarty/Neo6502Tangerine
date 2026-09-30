@@ -25,8 +25,11 @@ Le pico-sdk 2.0 a renommé `tcr` en `dbg_tcr`. `scripts/fetch_pico_deps.sh` remp
 #endif
 ```
 
-Les autres projets de l'auteur (reload-emulator, Neo6502TeleStrat, Neo6502nes, Neo6502Trinity) compilent
-avec le SDK 1.5.1 et ne sont pas touchés ; ce correctif leur servira s'ils passent au SDK 2.x.
+Les autres projets de l'auteur compilent avec le SDK 1.5.1 ; le même correctif y a été reporté le 2026-09-30
+pour le jour où ils passeront au SDK 2.x :
+- Neo6502Trinity : `firmware/patches/picodvi-dbg-tcr.sh`, appelé par `apply-picodvi.sh` (T-99, commit `80103fd`) ;
+- reload-emulator : `platforms/rp2040/patches/picodvi-dbg-tcr.sh`, lancé par CMake (commit `3d8e417`) ;
+  Neo6502TeleStrat et Neo6502nes compilent la copie de PicoDVI de reload et en profitent.
 
 Options CMake : `-DMT_ROM=…` (ROM moniteur 2 Ko, défaut `roms/mt65/tanbug_orig.k3`),
 `-DMT_CHARSET=…`, `-DMT_RAM_SIZE=…` (défaut `0x400`, comme la carte seule).
