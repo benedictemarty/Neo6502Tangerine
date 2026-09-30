@@ -29,3 +29,13 @@ for repo in paulscottrobson/neo6502-firmware perparsek/uk101-neo6502; do
         git -C "$dir" pull --ff-only
     fi
 done
+
+# Site de Geoff MacDonald (geoff.org.uk/microtan) : ancien émulateur Windows v1.1 (ROMs, jeux .m65,
+# ReadMe des formats), packs de jeux, manuels TANDOS et utilisateur. Non versionné.
+GEOFF="$REF/geoff-site"
+mkdir -p "$GEOFF"
+for f in files/MicrotanFull.zip files/GamePack1.zip files/GamePack2.zip files/TANDOSManual.pdf \
+         files/TANDOSManualAppA.pdf microtan_users_manual.pdf; do
+    [ -f "$GEOFF/$(basename "$f")" ] || curl -sfL -o "$GEOFF/$(basename "$f")" "https://geoff.org.uk/microtan/$f"
+done
+[ -d "$GEOFF/full" ] || unzip -oq "$GEOFF/MicrotanFull.zip" -d "$GEOFF/full"

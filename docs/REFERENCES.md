@@ -17,6 +17,28 @@ Colour VDU, TANDOS, RTC ETI. Formats `.m65`, Intel HEX, images disque brutes.
 Limites annoncées : clavier hexa incomplet, pas de série, Gobbler et Space Rocks non fonctionnels.
 Aucun fichier de licence : ne pas en copier de code.
 
+## Site de Geoff MacDonald (geoff.org.uk/microtan)
+
+Récupéré par `scripts/fetch_references.sh` dans `references/geoff-site/` (non versionné) :
+- `MicrotanFull.zip` : ancien émulateur Windows v1.1 (2000, freeware) : `Microtan.ROM` (16 Ko, **identique
+  à notre `microtan_original.rom`**, SHA1 `3ee0755d…`), `CharSet.ROM` (= `charset.rom`), 13 jeux `.m65`,
+  `ReadMe.txt` (formats `.M65`, `.DMP`, `.TAP`, `.HEX`). Machine émulée : 6502 à 0,75/1,5/3 MHz, 44 Ko,
+  XBUG, BASIC, 2 × AY8910, son Space Invasion.
+- `GamePack1.zip`, `GamePack2.zip` : les mêmes jeux.
+- `TANDOSManual.pdf`, `TANDOSManualAppA.pdf` : manuel TANDOS(-R) et annexe.
+- `microtan_users_manual.pdf` : manuel utilisateur (scanné, corrigé par Neal Crook).
+- En ligne : manuels TANEX, XBUG, BASIC (OCR de Fabrice Frances, sans les schémas), carte mémoire,
+  variables système, sous-programmes du moniteur ; schémas Colour VDU, Mousepacket, RTC ETI.
+
+### Formats de fichiers (ReadMe de l'émulateur v1.1)
+
+| Format | Contenu |
+|---|---|
+| `.M65` | version (2), taille RAM (2), RAM, 6522 n° 1 `$BFC0` (16), 6522 n° 2 `$BFE0` (16), E/S `$BFF0` (16), son Invaders `$BC04` (1), chunky on/off (1), 2 × 16 registres AY8910, 64 octets de bits chunky, registres CPU (PCL, PCH, P, A, X, Y, S) ; démarre seul. **Taille 8 263 octets = format `.DMP`** |
+| `.DMP` | (Fabrice Frances) 8 Ko bas de RAM, 64 octets de bits chunky, 7 octets de registres ; démarre seul |
+| `.TAP` | nom (8 octets), adresse de fin (2, poids fort d'abord), adresse de début (2, poids fort d'abord), données |
+| `.HEX` | Intel HEX (ou « Zillion Hex ») |
+
 ## ROMs (`roms/`)
 
 | Fichier | Taille | Contenu | Conforme MAME |
@@ -24,7 +46,7 @@ Aucun fichier de licence : ne pas en copier de code.
 | `mt65/tanbug3b.k3` | 2 Ko | TANBUG V3B, extrait de `$F800–$FFFF` de `microtan.rom` | ✅ SHA1 `b37cddf9…` |
 | `mt65/charset.rom` | 2 Ko | jeu de caractères | ✅ SHA1 `a3a2f741…` |
 | `microtan.rom` | 16 Ko | BASIC D3 modifié + XBUG + TANBUG V3B | – |
-| `microtan_original.rom` | 16 Ko | version antérieure (TANBUG non identifié, CRC `75e32d40`) | ❌ inconnu |
+| `microtan_original.rom` | 16 Ko | ROM de l'émulateur Windows v1.1 de Geoff (`Microtan.ROM`) ; TANBUG non identifié (CRC `75e32d40`) ; blocs BASIC `basl`, `basm`, `bash` et `toolkit` identiques à MAME | ❌ inconnu |
 | `mt65/tanbug_orig.k3` | 2 Ko | moniteur extrait de `$F800–$FFFF` de `microtan_original.rom` ; fonctionne sur la carte seule | ❌ inconnu (se comporte comme MAME) |
 | `tandos.rom` | 4 Ko | contrôleur TANDOS | – |
 | `saa5050.chr` | 2240 o | police SAA5050 (Colour VDU) | – |

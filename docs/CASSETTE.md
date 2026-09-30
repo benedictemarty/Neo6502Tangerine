@@ -39,6 +39,14 @@ La commande d'écriture est `D`, pas `S`. Les fréquences « 3700 Hz / 2400 Hz �
 manuel consulté (le CUTS standard utilise 1200/2400 Hz, **non vérifié pour le Microtan**).
 Notre XBUG n'a pas l'empreinte de `xbug.g2` de MAME (CRC `9fd233ee` contre `4a875dda`) : autre version.
 
+## Fichiers `.TAP` (émulateur Windows v1.1 de Geoff MacDonald)
+
+« Direct dumps of Microtan tapes » : nom (8 octets), adresse de fin puis de début (2 octets chacune,
+poids fort d'abord), données. C'est le **contenu logique** d'un fichier XBUG (nom de 8 caractères, bornes
+de la commande `D`) : utilisable pour une cassette « rapide » (chargement direct, comme la cassette rapide
+de Neo6502TeleStrat), **pas** pour reproduire le signal audio. Aucun `.TAP` trouvé à ce jour (les jeux
+sont en `.m65`).
+
 ## À trouver avant d'émuler
 
 Le format binaire exact (en-tête, nom, adresses, parité, somme de contrôle, fréquences) : le lire dans le

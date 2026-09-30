@@ -25,7 +25,7 @@ TANBUG : `M` (examiner/modifier la mémoire), `L` (lister un bloc), `G` (exécut
 | TANEX | 7 Ko RAM ; 5 supports d'EPROM (BASIC, XBUG…) ; 2 VIA 6522 dont une pour la **cassette** (CUTS 300 bauds et ≈ 2400 bauds, voir [CASSETTE.md](CASSETTE.md)) ; UART 6551 : **liaison série** | RAM `$0400-$1FFF`, VIA `$BFC0`/`$BFE0`, ACIA `$BFD0`, ROM `$C000-$F7FF` | – |
 | TANRAM | 40 Ko (32 Ko dynamique + 8 Ko statique) ; jusqu'à 48 Ko au total | `$2000-$BBFF` | – |
 | Graphismes | 256×256 pixels (TANHRG monochrome, TANHRGC couleur) | – | – |
-| TANDOS 65 | contrôleur de disquettes (FD1793, 4 lecteurs 5¼" dans MAME) ; TANFORTH sur disque | – | – |
+| TANDOS 65 | contrôleur FD1793 (ou MB8877A), jusqu'à 4 lecteurs 35 à 80 pistes, simple ou double face ; FM simple densité IBM 3740, 9 puis 10 secteurs de 256 octets par piste (manuel TANDOS-R) ; TANFORTH sur disque | FDC `$BF90-$BF93`, carte `$BF94` | – |
 | Carte mère système | 12 connecteurs d'extension ; boîtier « System Rack » noir et argent | – | – |
 
 ## Cartes d'autres fabricants (MAME, microtan65)
@@ -37,6 +37,7 @@ Disquettes : Ralph Allen (FD1793). Graphismes : TUG Programmable Graphic Module.
 
 ## Non vérifié
 
-- Adresse du son « Space Invasion » : `$BC04` (MAME, avec « (?) ») ou `$BC80` (microtan65).
+- Son « Space Invasion » : `$BC04` d'après MAME (« (?) ») **et** le format `.M65` de l'émulateur v1.1 de Geoff
+  (1 octet « Invaders sound (0xbc04) ») ; microtan65 (actuel) le place en `$BC80`.
 - Brochage détaillé des VIA de TANEX (MAME : joystick 4 directions sur le port A du VIA n° 1).
 - Prix de 1981 (Wikipedia) : 79,35 £ en kit, 90,85 £ monté.
