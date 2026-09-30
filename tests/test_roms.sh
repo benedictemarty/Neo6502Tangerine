@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Vérifie l'intégrité des ROMs et leur conformité aux empreintes attendues par MAME.
+set -uo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+ROMS="$ROOT/roms"
+MAME_SRC="$ROOT/references/mame/src/mame/tangerine/microtan.cpp"
+fail=0; pass=0
+
+check() { # description, commande...
+    local desc="$1"; shift
+    if "$@" >/dev/null 2>&1; then echo "PASS  $desc"; pass=$((pass+1))
+    else echo "FAIL  $desc"; fail=$((fail+1)); fi
+}
+
+check "SHA1SUMS des ROMs" bash -c "cd '$ROMS' && sha1sum -c SHA1SUMS"
+check "tanbug3b.k3 fait 2048 octets" test "$(stat -c%s "$ROMS/mt65/tanbug3b.k3")" -eq 2048
+check "microtan.rom fait 16384 octets" test "$(stat -c%s "$ROMS/microtan.rom")" -eq 16384
+check "tanbug3b.k3 = fin de microtan.rom" cmp -s "$ROMS/mt65/tanbug3b.k3" <(tail -c 2048 "$ROMS/microtan.rom")
+
+if [ -f "$MAME_SRC" ]; then
+    for f in tanbug3b.k3 charset.rom; do
+        sha=$(sha1sum "$ROMS/mt65/$f" | cut -d' ' -f1)
+        check "$f référencé par MAME (SHA1 $sha)" grep -q "\"$f\".*SHA1($sha)" "$MAME_SRC"
+    done
+else
+    echo "SKIP  comparaison MAME (references/mame absent)"
+fi
+
+echo "---- $pass réussi(s), $fail échec(s)"
+[ "$fail" -eq 0 ]

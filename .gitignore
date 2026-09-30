@@ -1,0 +1,12 @@
+# Clones des émulateurs de référence (récupérés par scripts/fetch_references.sh)
+/references/
+
+# ROMs : firmware Tangerine, non redistribué (seules les empreintes sont versionnées)
+/roms/*
+!/roms/SHA1SUMS
+
+# Documents de suivi tenus en local uniquement
+CHANGELOG.md
+ROADMAP.md
+changelog.md
+roadmap.md
