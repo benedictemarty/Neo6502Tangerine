@@ -197,11 +197,22 @@ static void menu_draw(void)
     menu_text(MT_ROWS - 1, "F1:RETOUR  F12:RESET");
 }
 
+/* Écran vidé (espaces, mode texte) : un jeu quitté laisse sinon ses graphismes, affichés en caractères
+ * une fois le chunky coupé, et TANBUG n'efface que le bas de l'écran. */
+static void screen_clear(void)
+{
+    for (int i = 0; i < MT_VRAM_SIZE; i++) {
+        state.mt.mem[MT_VRAM_BASE + i] = ' ';
+        state.mt.chunky_cell[i] = 0;
+    }
+}
+
 static void requests_service(void)
 {
     if (req_reset) {                            /* F12 : reset du Microtan, RAM conservée */
         req_reset = false; req_leave = false; req_game = -1; menu_open = false;
         mt_reset(&state.mt);
+        screen_clear();
         cpu_reset();
     }
     if (req_menu && !menu_open) {               /* F1 : le 6502 est tenu en reset, le menu s'affiche */
@@ -223,6 +234,7 @@ static void requests_service(void)
     if (menu_open && req_leave) {               /* Échap : retour à TANBUG, RAM conservée */
         req_leave = false; menu_open = false;
         mt_reset(&state.mt);
+        screen_clear();
         bus_release_reset();
     }
 }

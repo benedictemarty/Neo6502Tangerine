@@ -62,7 +62,8 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
   tenu en reset (horloge maintenue) tant que le menu est affiché. Une lettre charge le jeu : RAM, puis
   amorce en `$BF00` (vecteur de reset détourné : LDX/TXS/LDA/PHA/LDA/LDX/LDY/PLP/JMP, `snapshot.h`), puis
   reset relâché ; l'octet de pile écrasé par PHA est rétabli quand le 6502 atteint le PC du jeu.
-  **Échap** ou **F1** : retour à TANBUG (reset, RAM conservée). **F12** : reset à tout moment.
+  **Échap** ou **F1** : retour à TANBUG (reset, RAM conservée, écran vidé). **F12** : reset à tout moment
+  (écran vidé). Hors du menu, Échap est une touche du Microtan (code `$1B`), transmise au programme.
 - IRQ : GPIO25 suit le drapeau clavier ; NMI (`$BFF1`) : GPIO27 bas pendant 2 cycles, 8 cycles après l'écriture.
 - Reset : RESB bas pendant 16 cycles au démarrage (bus servi sans effet de bord).
 
@@ -78,6 +79,8 @@ lecture de la RAM vidéo dans `state` et frappe déposée dans la file de touche
 | BASIC TANEX : `GE2ED`, RETURN ×2, `PRINT 6*7` | ✅ `MICROTAN BASIC`, `(C) 1980 MICROSOFT`, ` 42` |
 | Menu des jeux (v0.9.1, demande posée par la sonde : `carte.py menu`) | ✅ 14 jeux listés |
 | Jeux démarrés par l'amorce sur le vrai 65C02 (`carte.py jeu N`) | ✅ Invaders, Adventure, Moon Cresta, Defender |
+| Clavier USB : F1, lettres, F12, jeux jouables | ✅ constaté par bmarty (v0.9.1) |
+| Échap **pendant un jeu** | transmis au jeu (comme sur le Microtan) : retour au moniteur avec les graphismes du jeu affichés en caractères ; quitter proprement par F1 puis Échap, ou F12 (écran vidé depuis v0.9.3) |
 | Image HDMI (800×480 à 295,2 MHz) | ✅ constaté par bmarty sur son écran |
 | Clavier USB physique | ✅ constaté par bmarty |
 

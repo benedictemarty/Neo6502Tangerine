@@ -7,6 +7,7 @@
   tools/carte.py taper 'TEXTE'    touches déposées dans la file du firmware (\\n = RETURN, 16 au plus)
   tools/carte.py menu             comme F1 (menu des jeux)
   tools/carte.py jeu N            comme la lettre du jeu N (0 = A) quand le menu est ouvert
+  tools/carte.py quitter          comme Échap dans le menu (retour à TANBUG)
   tools/carte.py reset            comme F12
 
 Une session à la fois ; annoncer la prise et la restitution de la carte (bmarty attribue).
@@ -68,7 +69,7 @@ def flash():
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ("flasher", "ecran", "taper", "menu", "jeu", "reset"):
+    if len(sys.argv) < 2 or sys.argv[1] not in ("flasher", "ecran", "taper", "menu", "jeu", "reset", "quitter"):
         sys.exit(__doc__)
     if sys.argv[1] == "flasher":
         flash()
@@ -78,6 +79,8 @@ if __name__ == "__main__":
         request(syms(), "req_menu", 1)
     elif sys.argv[1] == "jeu":
         request(syms(), "req_game", int(sys.argv[2]))
+    elif sys.argv[1] == "quitter":
+        request(syms(), "req_leave", 1)
     elif sys.argv[1] == "reset":
         request(syms(), "req_reset", 1)
     else:

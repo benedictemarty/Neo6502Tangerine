@@ -35,6 +35,7 @@ if grep -q "MT_GAME_COUNT 14" "$ROOT/build/pico/mt_games.h" 2>/dev/null; then
     check "firmware : UART « jeu INVADERS »" grep -q "^jeu INVADERS" "$TMP/inv.log"
     "$COSIM" "$ELF" 2200000 --hid-at 1500000:3A --hid-at 1600000:29 --screen-text "$TMP/esc.txt" 2>/dev/null
     check "firmware : Échap quitte le menu vers TANBUG" grep -qx "TANBUG *" "$TMP/esc.txt"
+    check "firmware : écran vidé en quittant le menu" bash -c "! grep -q 'JEUX\|RETOUR\|SPACEROCKS' '$TMP/esc.txt'"
 else
     echo "SKIP  menu des jeux (firmware construit sans les 14 jeux)"
 fi
