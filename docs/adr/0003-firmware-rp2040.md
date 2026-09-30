@@ -33,8 +33,8 @@ Il reste à choisir comment servir le bus, comment afficher l'image 256×256, et
 
 - Vérifié sans carte : RAM `$0000-$03FF` du firmware identique à `mt_host` (donc à MAME) après
   1,5 M cycles ; frappe `MFC00` → `4C` par le chemin clavier du firmware (file → IRQ GPIO25).
-- **Non vérifié** (co-simulation HLE, carte absente) : sortie DVI réelle, clavier USB réel, marges de
-  temps du bit-bang sur le silicium, stabilité à 295,2 MHz.
+- Vérifié sur carte le 2026-09-30 (v0.7.x) : TANBUG, BASIC, clavier USB réel, image DVI 800×480 à
+  295,2 MHz acceptée par l'écran de bmarty. **Non mesurés** : marges de temps du bit-bang, charge du core0.
 - PicoDVI demande un correctif pour pico-sdk 2.x (`tcr` → `dbg_tcr`), appliqué par
   `scripts/fetch_pico_deps.sh` sous forme conditionnelle (`PICO_SDK_VERSION_MAJOR`) : le firmware
   compile avec le SDK 2.2.0 et avec le 1.5.1 des autres projets Neo6502 (`make firmware-sdk15`).
