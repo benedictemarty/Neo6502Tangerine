@@ -1,0 +1,206 @@
+/* Tests unitaires du cœur Microtan (src/microtan.c). */
+#include "../src/microtan.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures, passes;
+
+#define CHECK(cond) do { \
+    if (cond) passes++; \
+    else { failures++; printf("FAIL  %s:%d  %s\n", __FILE__, __LINE__, #cond); } \
+} while (0)
+
+static mt_machine m;
+static uint8_t rom[MT_ROM_SIZE], charset[MT_CHARSET_SIZE];
+
+static void setup(void)
+{
+    for (int i = 0; i < MT_ROM_SIZE; i++) rom[i] = (uint8_t)(i ^ 0x5A);
+    for (int i = 0; i < MT_CHARSET_SIZE; i++) charset[i] = (uint8_t)i;
+    mt_init(&m, rom, charset, 0x400);
+}
+
+static void test_ram(void)
+{
+    setup();
+    mt_write(&m, 0x0000, 0x12);
+    mt_write(&m, 0x03FF, 0x34);
+    CHECK(mt_read(&m, 0x0000) == 0x12);
+    CHECK(mt_read(&m, 0x03FF) == 0x34);
+    mt_write(&m, 0x0400, 0x56);
+    CHECK(mt_read(&m, 0x0400) == 0xFF);      /* bus ouvert au-delà de 1 Ko */
+    CHECK(mt_read(&m, 0xC000) == 0xFF);
+}
+
+static void test_ram_size(void)
+{
+    mt_init(&m, rom, charset, 0x8000);
+    mt_write(&m, 0x7FFF, 0xAB);
+    CHECK(mt_read(&m, 0x7FFF) == 0xAB);
+    mt_init(&m, rom, charset, 0x10);          /* bornée au minimum 1 Ko */
+    CHECK(m.ram_size == 0x400);
+    mt_init(&m, rom, charset, 0x10000);       /* bornée sous les registres */
+    CHECK(m.ram_size == MT_IO_BASE);
+}
+
+static void test_rom(void)
+{
+    setup();
+    CHECK(mt_read(&m, 0xF800) == rom[0]);
+    CHECK(mt_read(&m, 0xFFFC) == rom[0x7FC]);
+    mt_write(&m, 0xF800, (uint8_t)~rom[0]);
+    CHECK(mt_read(&m, 0xF800) == rom[0]);     /* écriture ignorée */
+}
+
+static void test_chunky(void)
+{
+    setup();
+    CHECK(!m.chunky);
+    (void)mt_read(&m, 0xBFF0);
+    CHECK(m.chunky);
+    mt_write(&m, 0x0200, 0xFF);
+    CHECK(m.chunky_cell[0] == 1);
+    mt_write(&m, 0xBFF3, 0);
+    CHECK(!m.chunky);
+    mt_write(&m, 0x0201, 0xFF);
+    CHECK(m.chunky_cell[1] == 0);
+    CHECK(m.chunky_cell[0] == 1);             /* mémorisé par cellule */
+    (void)mt_read(&m, 0xBFF4);                /* miroir de $BFF0 */
+    CHECK(m.chunky);
+    mt_write(&m, 0xBFFF, 0);                  /* miroir de $BFF3 */
+    CHECK(!m.chunky);
+}
+
+static void test_keyboard(void)
+{
+    setup();
+    CHECK(!mt_irq(&m));
+    mt_key(&m, 'A');
+    CHECK(mt_irq(&m));
+    CHECK(mt_read(&m, 0xBFF3) == ('A' | 0x80));
+    mt_write(&m, 0xBFF0, 0);
+    CHECK(!mt_irq(&m));
+    CHECK(mt_read(&m, 0xBFF3) == 'A');
+    mt_key(&m, 0xC1);                         /* bit 7 ignoré */
+    CHECK(mt_peek(&m, 0xBFF3) == ('A' | 0x80));
+}
+
+static void test_nmi(void)
+{
+    setup();
+    CHECK(!mt_tick(&m, 100));
+    mt_write(&m, 0xBFF1, 0);
+    CHECK(!mt_tick(&m, MT_NMI_DELAY - 1));
+    CHECK(mt_tick(&m, 1));
+    CHECK(!mt_tick(&m, 100));                 /* une seule NMI */
+}
+
+static void test_keypad_and_unused(void)
+{
+    setup();
+    mt_write(&m, 0xBFF2, 0x0F);
+    CHECK(m.keypad_col == 0x0F);
+    CHECK(mt_read(&m, 0xBFF1) == 0xFF);
+    CHECK(mt_read(&m, 0xBFF2) == 0xFF);
+}
+
+static void test_peek_no_side_effect(void)
+{
+    setup();
+    (void)mt_peek(&m, 0xBFF0);
+    CHECK(!m.chunky);
+}
+
+static void test_reset(void)
+{
+    setup();
+    (void)mt_read(&m, 0xBFF0);
+    mt_key(&m, 'X');
+    mt_write(&m, 0xBFF1, 0);
+    mt_write(&m, 0x0000, 0x77);
+    mt_reset(&m);
+    CHECK(!m.chunky && !mt_irq(&m) && !mt_tick(&m, 100));
+    CHECK(mt_read(&m, 0x0000) == 0x77);       /* la RAM survit au reset */
+}
+
+static void test_render(void)
+{
+    static uint8_t px[MT_SCREEN_W * MT_SCREEN_H];
+    setup();
+    /* Caractère $41 en (0,0) : ligne r = charset[0x41*16 + r]. */
+    mt_write(&m, 0x0200, 0x41);
+    /* Cellule chunky en (1,0) : code %11100100 -> bandes 00,F0,0F,FF. */
+    (void)mt_read(&m, 0xBFF0);
+    mt_write(&m, 0x0201, 0xE4);
+    /* Code >= $80 hors chunky en (2,0) : vide. */
+    mt_write(&m, 0xBFF3, 0);
+    mt_write(&m, 0x0202, 0x80);
+    mt_render(&m, px);
+
+    int ok = 1;
+    for (int r = 0; r < 16; r++) {
+        uint8_t bits = charset[0x41 * 16 + r];
+        for (int x = 0; x < 8; x++)
+            ok &= px[r * MT_SCREEN_W + x] == ((bits >> (7 - x)) & 1);
+    }
+    CHECK(ok);
+
+    static const uint8_t band[4] = { 0x00, 0xF0, 0x0F, 0xFF };
+    ok = 1;
+    for (int r = 0; r < 16; r++)
+        for (int x = 0; x < 8; x++)
+            ok &= px[r * MT_SCREEN_W + 8 + x] == ((band[r / 4] >> (7 - x)) & 1);
+    CHECK(ok);
+
+    ok = 1;
+    for (int r = 0; r < 16; r++)
+        for (int x = 0; x < 8; x++)
+            ok &= px[r * MT_SCREEN_W + 16 + x] == 0;
+    CHECK(ok);
+
+    /* Dernière cellule (31,15) en bas à droite. */
+    mt_write(&m, 0x03FF, 0x41);
+    mt_render(&m, px);
+    CHECK(px[(15 * 16) * MT_SCREEN_W + 31 * 8 + 1] == ((charset[0x41 * 16] >> 6) & 1));
+}
+
+/* Avec les vraies ROMs : vecteurs de TANBUG V3B (NMI et IRQ passent par la page zéro). */
+static void test_real_rom(void)
+{
+    uint8_t r[MT_ROM_SIZE], c[MT_CHARSET_SIZE];
+    FILE *fr = fopen("roms/mt65/tanbug3b.k3", "rb");
+    FILE *fc = fopen("roms/mt65/charset.rom", "rb");
+    if (!fr || !fc) {
+        printf("SKIP  test_real_rom (roms/mt65 absent)\n");
+        if (fr) fclose(fr);
+        if (fc) fclose(fc);
+        return;
+    }
+    CHECK(fread(r, 1, sizeof r, fr) == sizeof r);
+    CHECK(fread(c, 1, sizeof c, fc) == sizeof c);
+    fclose(fr);
+    fclose(fc);
+    mt_init(&m, r, c, 0x400);
+    CHECK(mt_read(&m, 0xFFFA) == 0x07 && mt_read(&m, 0xFFFB) == 0x00);   /* NMI   -> $0007 */
+    CHECK(mt_read(&m, 0xFFFC) == 0x00 && mt_read(&m, 0xFFFD) == 0xFC);   /* RESET -> $FC00 */
+    CHECK(mt_read(&m, 0xFFFE) == 0x04 && mt_read(&m, 0xFFFF) == 0x00);   /* IRQ   -> $0004 */
+}
+
+int main(void)
+{
+    test_ram();
+    test_ram_size();
+    test_rom();
+    test_chunky();
+    test_keyboard();
+    test_nmi();
+    test_keypad_and_unused();
+    test_peek_no_side_effect();
+    test_reset();
+    test_render();
+    test_real_rom();
+    printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
+    return failures ? EXIT_FAILURE : EXIT_SUCCESS;
+}

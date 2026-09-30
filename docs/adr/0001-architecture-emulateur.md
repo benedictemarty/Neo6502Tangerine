@@ -1,6 +1,6 @@
 # ADR 0001 – Architecture de l'émulation Microtan 65 sur Neo6502
 
-- Statut : proposé
+- Statut : accepté
 - Date : 2026-09-30
 
 ## Contexte
@@ -64,9 +64,11 @@ Horloge cible : 750 kHz (identique à MAME) pour la comparaison ; vitesse accrue
 
 ## Risques à vérifier
 
-- **IRQ/NMI** : le Microtan a besoin de l'IRQ clavier et de la NMI `$BFF1`. Je n'ai pas vérifié
-  si le RP2040 du Neo6502 pilote les broches IRQB/NMIB du W65C02 (schéma Olimex à consulter).
-  Sans cela, le pas à pas de TANBUG et le clavier par interruption ne fonctionneront pas.
+- ~~**IRQ/NMI**~~ **vérifié le 2026-09-30** : netlist Olimex `Neo6502_Rev_B1.net`, IRQB, RESB et NMIB
+  du W65C02 (U4 broches 43, 38, 1) sont reliées à GPIO25, GPIO26 et GPIO27 du RP2040 (U2)
+  via le micro-interrupteur `SWITCH1` (DSHP04TS-S, 4 positions). Ces GPIO sont partagés avec le
+  connecteur UEXT (SPI1). Brochage identique dans `neo6502-firmware` (`PICO_NEO6502`) et
+  `uk101-neo6502`. **Les interrupteurs correspondants doivent être fermés.**
 - **Lectures à effet de bord** (`$BFF0`, `$BFF3`) : le PIO doit signaler l'adresse lue au cœur à temps.
 - **Chunky** : 9ᵉ bit par cellule vidéo à stocker à côté de la RAM vidéo.
 - Extensions (TANEX, son, Hi-res, TANDOS) : hors périmètre du premier incrément.

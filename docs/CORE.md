@@ -1,0 +1,40 @@
+# Cœur portable Microtan (`src/microtan.[ch]`)
+
+C99, sans dépendance : utilisé tel quel par l'exécutable PC (`host/`, à venir) et le firmware RP2040 (`pico/`, à venir).
+Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (réel ou émulé).
+
+## API
+
+| Fonction | Rôle |
+|---|---|
+| `mt_init(m, rom, charset, ram_size)` | ROM 2 Ko, jeu de caractères 2 Ko, RAM depuis `$0000` (bornée entre `$0400` et `$BFF0`) |
+| `mt_reset(m)` | coupe le chunky, l'IRQ clavier et la NMI en attente ; la RAM est conservée |
+| `mt_read(m, addr)` | lecture CPU, avec effets de bord (`$BFF0` active le chunky) |
+| `mt_peek(m, addr)` | lecture sans effet de bord (débogueur, tests) |
+| `mt_write(m, addr, v)` | écriture CPU ; ROM et bus ouvert ignorés |
+| `mt_key(m, ascii)` | frappe : code sur 7 bits, lève l'IRQ |
+| `mt_irq(m)` | état de la ligne IRQ |
+| `mt_tick(m, cycles)` | avance le temps ; renvoie `true` une fois quand la NMI retardée doit partir |
+| `mt_render(m, pixels)` | image 256×256, un octet (0/1) par pixel |
+
+## Comportement (d'après MAME `microtan_m.cpp`, `microtan_v.cpp`, `tanbus.cpp`)
+
+| Adresse | Lecture | Écriture |
+|---|---|---|
+| `$BFF0` (+4n) | active le chunky, renvoie `$FF` | acquitte l'IRQ clavier |
+| `$BFF1` (+4n) | `$FF` | NMI 8 cycles plus tard |
+| `$BFF2` (+4n) | `$FF` | colonne du clavier hexa |
+| `$BFF3` (+4n) | code clavier, bit 7 = IRQ en cours | désactive le chunky |
+| bus ouvert | `$FF` | ignorée |
+
+- Chaque écriture en RAM vidéo mémorise le mode chunky courant pour la cellule.
+- Chunky : le code est découpé en 4 paires de bits (bits 0-1 en haut) ; chaque paire donne une bande
+  de 4 lignes : `00` vide, `01` bloc gauche, `10` bloc droit, `11` plein.
+- Codes `$80-$FF` hors chunky : générateur de caractères programmable, non émulé (vide).
+- Vecteurs de TANBUG V3B : NMI → `$0007`, RESET → `$FC00`, IRQ → `$0004` (sauts en page zéro).
+
+## Écarts connus avec MAME
+
+- MAME remplit la RAM vidéo au hasard au démarrage ; le cœur la met à zéro (déterminisme).
+- Clavier hexa (`$BFF2`) : colonne mémorisée, lecture de rangée non émulée.
+- Pas de carte d'extension (TANEX, TANRAM, son) : MAME `mt65` en installe par défaut.
