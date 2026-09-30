@@ -1,6 +1,7 @@
 # ADR 0004 – Règles communes des émulateurs Neo6502 : application et écarts
 
-- Statut : proposé (le choix entre socle et règles revient à bmarty)
+- Statut : **accepté — option B** (décision de bmarty du 2026-09-30, consignée par la session reload-emulator
+  dans `~/reload-emulator/docs/FUSION-ORIC-TELESTRAT.md`, section Tangerine, commit `295fd83`)
 - Date : 2026-09-30
 - Référence : `~/reload-emulator/docs/STRATEGIE-NEO6502.md` (session reload-emulator, 2026-09-30), section 6,
   étape 7 : « Tangerine : adopter le socle, ou appliquer les règles de la section 3 (ADR) ».
@@ -39,5 +40,17 @@ troisième est réglé en v0.6.2 (TinyUSB 0.21.0).
 
 ## Décision
 
-**À décider (bmarty).** En attendant : option B, avec reprise des briques du socle au fur et à mesure du
-besoin (`msc_app.c` pour la clé, `audio.c` pour le son) plutôt que des copies.
+**Option B, avec reprise des briques du socle.** Tangerine reste autonome : pico-sdk 2.2.0, PicoDVI et
+TinyUSB 0.21.0, bus bit-bang (co-simulation Phosphoneo). Les écarts `DVI_VERTICAL_REPEAT` 1 et bus SIO
+sont acceptés.
+
+Quand une brique est nécessaire, reprendre le fichier du socle (`reload-emulator/platforms/rp2040/src`)
+plutôt que d'en garder une copie modifiée, en épinglant une étiquette `socle-*` (la plus récente au
+2026-09-30 : `socle-2026-09-30-5`, locale dans `~/reload-emulator`) :
+- `msc_app.c` pour la clé USB (`MSC_VOLUMES`, emplacements attribués au montage) : TANDOS, `.TAP`, jeux ;
+- `audio.c` pour le son (AY-3-8910) ;
+- `neo_multiboot.h` pour Pause → firmware Neo6502.
+
+La VIA `src/via6522.c` est la 4ᵉ implémentation du parc (reload, Telestrat, Vic20) : elle entre dans
+l'arbitrage de la VIA unique (étape 4b), avec les tests VICE du Vic20 comme référence ; la session
+reload-emulator préviendra au début de l'arbitrage.
