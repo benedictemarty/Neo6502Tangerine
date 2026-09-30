@@ -1,0 +1,41 @@
+# ADR 0004 – Règles communes des émulateurs Neo6502 : application et écarts
+
+- Statut : proposé (le choix entre socle et règles revient à bmarty)
+- Date : 2026-09-30
+- Référence : `~/reload-emulator/docs/STRATEGIE-NEO6502.md` (session reload-emulator, 2026-09-30), section 6,
+  étape 7 : « Tangerine : adopter le socle, ou appliquer les règles de la section 3 (ADR) ».
+
+## Contexte
+
+La session reload-emulator a signalé trois points dans `pico/`, vus dans le code (non mesurés) : impulsion
+OE3 brève en lecture, pas de tas réservé, TinyUSB du SDK. Les deux premiers sont corrigés (v0.6.1) ; le
+troisième est sans objet tant que seul un clavier est branché.
+
+## État règle par règle (section 3 de la stratégie)
+
+| # | Règle | Tangerine | |
+|---|---|---|---|
+| 1 | 8 couleurs en 3 plans de 1 bit | image monochrome : `tmds_encode_1bpp`, `DVI_MONOCHROME_TMDS` | ✅ (sans objet pour la couleur) |
+| 2 | `dvi_init` avec verrous dédiés | `spin_lock_claim_unused(true)` ×2 | ✅ |
+| 3 | `DVI_VERTICAL_REPEAT` = 2 | **1** : 256 lignes Microtan ne tiennent pas dans 480 / 2 = 240 ; mise à l'échelle 480/256 (ADR 0003) | **écart justifié** |
+| 4 | `PICO_HEAP_SIZE=0x5800` | ajouté en v0.6.1 | ✅ |
+| 5 | code par cycle en RAM | `run_cycles`, `mt_*`, `via_*`, rendu de ligne : `.time_critical` / `__not_in_flash_func` | ✅ |
+| 6 | donnée de lecture tenue jusqu'à la descente de PHI2 ; PIO par défaut | donnée tenue (v0.6.1) ; bus en **bit-bang SIO** | ✅ / **écart** : le bit-bang permet `mt_tick` à chaque cycle (NMI, VIA au cycle près) et la co-simulation par `cosim_bb` de Phosphoneo sans modification ; 750 kHz laisse ≈ 390 cycles RP2040 par cycle 6502 |
+| 7 | TinyUSB 0.21.0, énumération 512, etc. | TinyUSB **0.18.0** (pico-sdk 2.2.0), clavier seul ; `CFG_TUH_ENUMERATION_BUFSIZE` 512 (v0.6.1) | **écart temporaire** : passer à 0.21.0 avant la clé USB (TANDOS, cassette `.TAP`), avec montage hors rappels et délai par transfert |
+| 8 | son : horloge fractionnaire, mélange entier | pas encore de son | à appliquer (AY-3-8910) |
+| 9 | démarrage sans clé ; Pause → firmware Neo6502 | pas de clé ; pas de multiboot | Pause/multiboot à faire |
+| 10 | sonde SWD : protocole commun | pas encore d'essai sur carte | à suivre |
+
+## Options
+
+- **A. Adopter le socle** (`reload-emulator/platforms/rp2040/src`, via `RELOAD_DIR`) : bus, USB, son,
+  stockage, menu, multiboot partagés. Coûts : pico-sdk 1.5.1 du socle (le firmware compile déjà avec,
+  `make firmware-sdk15`) ; interface système (`*_tick`, `render_line`) à respecter ; bus PIO par défaut, à
+  confronter au besoin de `mt_tick` par cycle et à la co-simulation `cosim_bb`.
+- **B. Rester autonome et appliquer les règles** : cet ADR tient la liste des écarts ; les correctifs du
+  socle doivent être reportés à la main (le risque que la stratégie veut éliminer).
+
+## Décision
+
+**À décider (bmarty).** En attendant : option B, avec reprise des briques du socle au fur et à mesure du
+besoin (TinyUSB 0.21.0 et `msc_app.c` pour la clé, `audio.c` pour le son) plutôt que des copies.

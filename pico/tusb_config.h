@@ -8,7 +8,7 @@
 #define CFG_TUSB_MEM_ALIGN          __attribute__((aligned(4)))
 
 #define CFG_TUH_ENABLED             1
-#define CFG_TUH_ENUMERATION_BUFSIZE 256
+#define CFG_TUH_ENUMERATION_BUFSIZE 512     /* descripteurs des claviers multimédia (règle commune Neo6502) */
 #define CFG_TUH_HUB                 1
 #define CFG_TUH_DEVICE_MAX          4
 #define CFG_TUH_HID                 4

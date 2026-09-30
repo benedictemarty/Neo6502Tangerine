@@ -48,7 +48,7 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 
 | core | Rôle |
 |---|---|
-| core0 | bus 6502 en bit-bang (`bus.h`), lots de 15 000 cycles toutes les 20 ms (750 kHz en moyenne), TinyUSB, file de touches |
+| core0 | bus 6502 en bit-bang (`bus.h`, donnée de lecture tenue jusqu'à la descente de PHI2), lots de 15 000 cycles toutes les 20 ms (750 kHz en moyenne), TinyUSB, file de touches |
 | core1 | DVI : chaque ligne rendue à la volée (`mt_render_line` + `sc_line`) puis encodée TMDS 1 bpp |
 
 - Clavier : les touches entrent dans une file de 16 ; la suivante n'est délivrée qu'après

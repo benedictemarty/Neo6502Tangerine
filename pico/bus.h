@@ -6,6 +6,11 @@
  * reload-emulator et neo6502-firmware), réécrit ici :
  *   PHI2 bas ; adresse lue en deux temps (OE1# bas : A0-A7, OE2# bas : A8-A15) ; RW lu ; PHI2 haut ;
  *   phase donnée : OE3# bas, le RP2040 pilote D0-D7 (lecture du 65C02) ou les lit (écriture).
+ *
+ * Lecture : la donnée reste pilotée (OE3# bas) jusqu'à la descente de PHI2 au cycle suivant, où le
+ * 65C02 la mémorise. Une impulsion brève la laissait sur la seule capacité du bus, qui fuit pendant
+ * les pauses PHI2 haut entre deux lots (panne vue sur carte par Neo6502TeleStrat ; correctif de
+ * reload-emulator, wdc65C02cpu.h ; règle 6 de ~/reload-emulator/docs/STRATEGIE-NEO6502.md).
  */
 #ifndef BUS_H
 #define BUS_H
@@ -48,6 +53,7 @@ static inline void bus_release_reset(void) { gpio_put(PIN_RESET, 1); }
 static inline uint16_t bus_tick(bool *rnw)
 {
     gpio_put(PIN_CLOCK, 0);
+    gpio_put(PIN_OE3, 1);                   /* fin de la donnée d'une lecture, après la descente de PHI2 */
     gpio_set_dir_masked(BUS_DATA_MASK, 0);
     gpio_put(PIN_OE1, 0);
     BUS_SETTLE();
@@ -62,13 +68,12 @@ static inline uint16_t bus_tick(bool *rnw)
     return addr;
 }
 
-/* Phase donnée d'une lecture : le RP2040 présente l'octet. */
+/* Phase donnée d'une lecture : le RP2040 présente l'octet et le tient jusqu'au prochain bus_tick. */
 static inline void bus_put_data(uint8_t data)
 {
     gpio_set_dir_masked(BUS_DATA_MASK, BUS_DATA_MASK);
     gpio_put_masked(BUS_DATA_MASK, data);
     gpio_put(PIN_OE3, 0);
-    gpio_put(PIN_OE3, 1);
 }
 
 /* Phase donnée d'une écriture : le RP2040 lit l'octet. */

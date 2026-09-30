@@ -57,6 +57,7 @@ target_include_directories(microtan PRIVATE
 
 target_compile_definitions(microtan PRIVATE
     MT_PICO=1
+    PICO_HEAP_SIZE=0x5800       # tas réservé pour dvi_init (règle commune Neo6502 : échec à l'édition des liens plutôt que sur la carte)
     MT_RAM_SIZE=${MT_RAM_SIZE}
     DVI_DEFAULT_SERIAL_CONFIG=olimex_neo6502_cfg
     DVI_VERTICAL_REPEAT=1
