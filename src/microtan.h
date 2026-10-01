@@ -25,6 +25,7 @@
 
 #include "via6522.h"
 #include "bulldog.h"
+#include "mpvdu.h"
 
 #define MT_ROM_BASE      0xF800
 #define MT_ROM_SIZE      0x0800
@@ -59,6 +60,8 @@ typedef struct {
     uint8_t  tanex_rom[MT_TANEX_ROM_SIZE];
     via6522  via[2];                /* VIA n° 1 ($BFC0), n° 2 ($BFE0) */
     uint8_t  acia_command, acia_control;
+    bool     colour_vdu;            /* Colour VDU de Mousepacket présente ($A000-$A7FF) */
+    mpvdu    cvdu;
     bool     sound;                 /* carte son Bulldog présente */
     bulldog  snd;
     /* Amorce de démarrage d'un instantané sur un vrai 6502 (voir snapshot.h) : vecteur de reset servi,
@@ -76,6 +79,8 @@ void    mt_reset(mt_machine *m);
 /* Ajoute TANEX : ROM de 14 Ko pour $C000-$F7FF, RAM jusqu'à $1FFF, deux VIA, ACIA. */
 void    mt_enable_tanex(mt_machine *m, const uint8_t *rom);
 /* Ajoute la carte son Bulldog ; on_sample reçoit sample_rate_q8 / 256 échantillons par seconde. */
+/* Ajoute la Colour VDU (Mousepacket) : $A000-$A7FF, prioritaire sur la RAM système. */
+void    mt_enable_colour_vdu(mt_machine *m);
 void    mt_enable_sound(mt_machine *m, uint32_t sample_rate_q8, bd_sample_fn on_sample, void *user);
 
 uint8_t mt_read(mt_machine *m, uint16_t addr);   /* accès CPU, avec effets de bord */

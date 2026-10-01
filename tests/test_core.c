@@ -287,6 +287,34 @@ static void test_sound(void)
     CHECK(mt_read(&m, 0xBC01) == 0);                     /* reset des AY */
 }
 
+static void test_colour_vdu(void)
+{
+    setup();
+    mt_init(&m, rom, charset, 0xBC00);                  /* RAM système jusqu'à $BBFF */
+    mt_write(&m, 0xA000, 0x11);
+    CHECK(mt_read(&m, 0xA000) == 0x11);                 /* sans carte : RAM système */
+    mt_enable_colour_vdu(&m);
+    CHECK(mt_read(&m, 0xA000) == 0x00);                 /* RAM vidéo prioritaire (inhibe la RAM) */
+    mt_write(&m, 0xA000, 0x41);
+    mt_write(&m, 0xA7EF, 0x42);
+    CHECK(mt_read(&m, 0xA000) == 0x41 && mt_read(&m, 0xA7EF) == 0x42);
+    CHECK(m.mem[0xA000] == 0x11);                       /* RAM système intacte */
+    CHECK(mt_read(&m, 0xA7F0) == 0x00);                 /* statut du MC6845 */
+    mt_write(&m, 0xA7F0, 14); mt_write(&m, 0xA7F1, 0xFF);   /* curseur haut : masque $3F */
+    mt_write(&m, 0xA7F0, 15); mt_write(&m, 0xA7F1, 0x34);
+    CHECK(mv_cursor(&m.cvdu) == 0x3F34);
+    mt_write(&m, 0xA7F0, 14);
+    CHECK(mt_read(&m, 0xA7F1) == 0x3F);                 /* R14 se relit */
+    mt_write(&m, 0xA7F0, 12); mt_write(&m, 0xA7F1, 0x02);
+    mt_write(&m, 0xA7F0, 13); mt_write(&m, 0xA7F1, 0x80);
+    CHECK(mv_start(&m.cvdu) == 0x0280);
+    CHECK(mt_read(&m, 0xA7F1) == 0x00);                 /* R13 non relisible sur un MC6845 */
+    mt_write(&m, 0xA7F2, 6); mt_write(&m, 0xA7F3, 0xFF); /* répété modulo 2 ; R6 masqué à $7F */
+    CHECK(m.cvdu.reg[6] == 0x7F);
+    CHECK(m.cvdu.ram[0x7F3] == 0xFF);                   /* l'écriture va aussi en RAM vidéo */
+    CHECK(mt_read(&m, 0xA800) == m.mem[0xA800]);        /* hors de la carte */
+}
+
 /* Avec les vraies ROMs : vecteurs de TANBUG V3B (NMI et IRQ passent par la page zéro). */
 static void test_real_rom(void)
 {
@@ -325,6 +353,7 @@ int main(void)
     test_tanex();
     test_boot_stub();
     test_sound();
+    test_colour_vdu();
     test_real_rom();
     printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

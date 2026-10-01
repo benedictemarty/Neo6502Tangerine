@@ -19,6 +19,14 @@ emu.register_frame_done(function()
     local f = io.open(os.getenv("MT_DUMP"), "wb")
     for a = 0, last do f:write(string.char(sp:read_u8(a))) end
     f:close()
+    -- MT_DUMP2 : seconde plage MT_DUMP2_START-MT_DUMP2_END (ex. RAM de la Colour VDU)
+    if os.getenv("MT_DUMP2") then
+        local g2 = io.open(os.getenv("MT_DUMP2"), "wb")
+        for a = tonumber(os.getenv("MT_DUMP2_START")), tonumber(os.getenv("MT_DUMP2_END")) do
+            g2:write(string.char(sp:read_u8(a)))
+        end
+        g2:close()
+    end
     -- Instant exact de la lecture, en cycles de 750 kHz (MAME lit à la fin de la première trame après 2 s).
     local g = io.open(os.getenv("MT_DUMP") .. ".cycles", "w")
     g:write(string.format("%.0f\n", manager.machine.time:as_double() * 750000))

@@ -1,0 +1,32 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+/*
+ * Colour VDU de Mousepacket Designs (MAME mpvdu.cpp) : 64 x 25 caractères Télétexte (SAA5050), 8 couleurs.
+ *   $A000-$A7FF  2 Ko de RAM vidéo (inhibe la RAM système à ces adresses)
+ *   $A7F0        MC6845 : lecture = statut (toujours 0 sur un MC6845), écriture = numéro de registre
+ *   $A7F1        MC6845 : registre (seuls R14-R17 se relisent) ; répétés modulo 2 jusqu'à $A7FF
+ * En $A7F0-$A7FF, la RAM vidéo reçoit aussi les écritures (MAME : les deux décodages sont actifs).
+ */
+#ifndef MPVDU_H
+#define MPVDU_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define MV_BASE     0xA000
+#define MV_SIZE     0x0800
+#define MV_CRTC     0xA7F0
+
+typedef struct {
+    uint8_t ram[MV_SIZE];
+    uint8_t latch;              /* registre du MC6845 sélectionné */
+    uint8_t reg[18];            /* R0-R17 (valeurs masquées comme le MC6845) */
+} mpvdu;
+
+void    mv_init(mpvdu *v);
+bool    mv_owns(uint16_t addr);                      /* $A000-$A7FF */
+uint8_t mv_read(const mpvdu *v, uint16_t addr);      /* sans effet de bord */
+void    mv_write(mpvdu *v, uint16_t addr, uint8_t value);
+uint16_t mv_start(const mpvdu *v);                   /* adresse de début d'affichage (R12-R13) */
+uint16_t mv_cursor(const mpvdu *v);                  /* adresse du curseur (R14-R15) */
+
+#endif

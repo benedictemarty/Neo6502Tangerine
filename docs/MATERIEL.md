@@ -40,7 +40,8 @@ TANBUG : `M` (examiner/modifier la mémoire), `L` (lister un bloc), `G` (exécut
 
 Son : Bulldog (2 × AY-3-8910, `$BC00-$BC03`, **émulée** depuis v0.10.0 : `src/bulldog.c`, AY du socle ; voir
 [FIRMWARE.md](FIRMWARE.md)), ETI (3 PIA + 6 DAC0800). Horloges : ETI RTC
-(`$BC30-$BC3F`), Microtanic RTC. Vidéo : Colour VDU Mousepacket (`$A000-$A7FF`, visée par TANBUG V3B),
+(`$BC30-$BC3F`), Microtanic RTC. Vidéo : Colour VDU Mousepacket (`$A000-$A7FF`, visée par TANBUG V3B ; **carte émulée** depuis v0.11.0 : RAM, MC6845 —
+rendu SAA5050 à venir ; MAME 0.277 plante avec `mt65 -tanbus:1 mpvdu`, pas de référence exécutable),
 Colour VDU Ralph Allen, Microtanic Video 80/82. Mémoire : TUG 64K, Ralph Allen 32K, cartes TUG.
 Disquettes : Ralph Allen (FD1793). Graphismes : TUG Programmable Graphic Module.
 

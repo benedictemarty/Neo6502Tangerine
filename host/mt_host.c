@@ -147,6 +147,7 @@ static void usage(void)
         "  --load F           charge un instantané .dmp/.m65 au cycle 0 (registres CPU compris, sans reset)\n"
         "  --no-keyboard      pas de clavier : $BFF3 lit $7F (comme MAME -keyboard \"\")\n"
         "  --sound            carte son Bulldog (2 x AY-3-8910 en $BC00-$BC03)\n"
+        "  --colour-vdu       Colour VDU de Mousepacket ($A000-$A7FF, MC6845)\n"
         "  --wav F            sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique --sound\n"
         "  --ay-log F         journal des écritures $BC00-$BC03 (cycle adresse valeur)\n"
         "  --load-boot F      instantané démarré comme sur la carte : reset puis amorce en $BF00\n"
@@ -163,7 +164,7 @@ int main(int argc, char **argv)
     const char *rom_path = "roms/mt65/tanbug_orig.k3", *cs_path = "roms/mt65/charset.rom";
     const char *text_out = NULL, *pgm_out = NULL, *trace_out = NULL, *dump_out = NULL;
     const char *tanex_path = NULL, *load_path = NULL, *boot_path = NULL;
-    bool no_keyboard = false, sound = false;
+    bool no_keyboard = false, sound = false, colour_vdu = false;
     const char *wav_path = NULL;
     const char *key_text[8];
     uint64_t key_at[8];
@@ -175,6 +176,7 @@ int main(int argc, char **argv)
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : NULL;
         if (!strcmp(a, "--no-keyboard")) { no_keyboard = true; continue; }
         if (!strcmp(a, "--sound")) { sound = true; continue; }
+        if (!strcmp(a, "--colour-vdu")) { colour_vdu = true; continue; }
         if (!v && strcmp(a, "--help") != 0) { usage(); return 2; }
         if      (!strcmp(a, "--rom"))         rom_path = v;
         else if (!strcmp(a, "--charset"))     cs_path = v;
@@ -204,6 +206,8 @@ int main(int argc, char **argv)
         return 1;
     mt_init(&h.mt, rom, cs, ram);
     h.mt.kbd_absent = no_keyboard;
+    if (colour_vdu)
+        mt_enable_colour_vdu(&h.mt);
     if (sound) {
         if (wav_path) {
             wav = fopen(wav_path, "wb");

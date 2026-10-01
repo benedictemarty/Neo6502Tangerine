@@ -61,6 +61,11 @@ if [ -f "$TANEX" ]; then
         check "son : WAV de 4 s à 22 050 Hz (berzerk)" test "$(stat -c%s "$TMP/b.wav")" -eq $((44 + 88200))
         check "son : berzerk joue (signal non constant)" bash -c "tail -c +45 '$TMP/b.wav' | od -An -tu1 -v | tr -s ' ' '\n' | sort -u | wc -l | awk '{exit !(\$1 > 4)}'"
     fi
+    "$HOST" --rom "$ROOT/roms/mt65/tanbug3b.k3" --tanex "$TANEX" --colour-vdu --cycles 3000000 \
+        --type-at '1500000:MFC00\n' --dump-ram "$TMP/v.bin"
+    check "Colour VDU : TANBUG V3B écrit sa bannière en 64 colonnes" bash -c "tail -c +\$((0xA5C0 + 1)) '$TMP/v.bin' | head -c 10 | grep -q 'TANBUG V3B'"
+    check "Colour VDU : TANBUG V3B répond (MFC00) dans la RAM vidéo" bash -c "tail -c +\$((0xA600 + 1)) '$TMP/v.bin' | head -c 9 | grep -q 'MFC00,A0,'"
+    check "Colour VDU : largeur de ligne 64 en \$A640" bash -c "[ \$(od -An -tu1 -j \$((0xA640)) -N1 '$TMP/v.bin') -eq 64 ]"
     check "--no-keyboard : \$BFF3 lit \$7F" bash -c "'$HOST' --no-keyboard --cycles 1000 >/dev/null"
 else
     echo "SKIP  TANEX ($TANEX absente)"

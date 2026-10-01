@@ -50,6 +50,16 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
   mémorisés ; aucune transmission.
 - Non modélisés : registre à décalage de la VIA, comptage d'impulsions PB6, poignées de main CA2/CB2.
 
+## Colour VDU (`src/mpvdu.c`, d'après MAME `mpvdu.cpp`, `mc6845.cpp`)
+
+- 2 Ko de RAM en `$A000-$A7FF`, prioritaire sur la RAM système ; MC6845 en `$A7F0` (adresse ; statut lu `$00`)
+  et `$A7F1` (registre ; seuls R14-R17 se relisent), répétés modulo 2 jusqu'à `$A7FF` ; les écritures en
+  `$A7Fx` vont aussi dans la RAM vidéo (comme MAME). Masques d'écriture des registres du MC6845.
+- TANBUG V3B programme le MC6845 depuis sa table `$FEA6` : 64 colonnes, 25 rangées de 10 lignes (R9 = 9),
+  non entrelacé, curseur clignotant ; largeur de ligne mémorisée en `$A640` (= 64).
+- Pas de référence exécutable : MAME 0.277 (paquet système) plante (SIGSEGV) avec `mt65 -tanbus:1 mpvdu`,
+  avec ou sans script ; microtan65 n'a pas de mode sans fenêtre.
+
 ## Écarts connus avec MAME
 
 - MAME remplit la RAM vidéo au hasard au démarrage ; le cœur la met à zéro (déterminisme).

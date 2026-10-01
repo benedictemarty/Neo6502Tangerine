@@ -42,6 +42,12 @@ void mt_reset(mt_machine *m)
     }
 }
 
+void mt_enable_colour_vdu(mt_machine *m)
+{
+    m->colour_vdu = true;
+    mv_init(&m->cvdu);
+}
+
 void mt_enable_sound(mt_machine *m, uint32_t sample_rate_q8, bd_sample_fn on_sample, void *user)
 {
     m->sound = true;
@@ -107,6 +113,8 @@ MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)
     }
     if (addr >= MT_ROM_BASE)
         return m->rom[addr - MT_ROM_BASE];
+    if (m->colour_vdu && mv_owns(addr))
+        return mv_read(&m->cvdu, addr);
     if (is_ram(m, addr))
         return m->mem[addr];
     if (m->sound && addr >= 0xBC00 && addr <= 0xBC03)
@@ -171,6 +179,10 @@ MT_HOT void mt_write(mt_machine *m, uint16_t addr, uint8_t value)
         case 2: m->keypad_col = value; break;               /* colonne clavier hexa */
         case 3: m->chunky = false; break;                   /* chunky désactivé */
         }
+        return;
+    }
+    if (m->colour_vdu && mv_owns(addr)) {
+        mv_write(&m->cvdu, addr, value);
         return;
     }
     if (!is_ram(m, addr))
