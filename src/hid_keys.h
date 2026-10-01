@@ -12,11 +12,20 @@
 #define HK_MOD_LSHIFT 0x02
 #define HK_MOD_RCTRL  0x10
 #define HK_MOD_RSHIFT 0x20
+#define HK_MOD_RALT   0x40          /* AltGr */
+
+/* Disposition du clavier USB (codes HID positionnels). */
+enum { HK_QWERTY, HK_AZERTY };
+void hk_set_layout(int layout);
+int  hk_layout(void);
 
 /*
  * Code ASCII (7 bits) d'une touche HID enfoncée, ou -1 si la touche n'en produit pas.
- * Disposition QWERTY US. Lettres en majuscules sans Maj (TANBUG et le BASIC attendent
- * des majuscules), en minuscules avec Maj ; Ctrl+lettre donne le code de contrôle.
+ * Disposition QWERTY US (défaut) ou AZERTY français (hk_set_layout). Lettres en majuscules sans Maj
+ * (TANBUG et le BASIC attendent des majuscules), en minuscules avec Maj ; Ctrl+lettre donne le code de
+ * contrôle. AZERTY : rangée des chiffres comme sur le clavier (& é " ' ( - è _ ç à sans Maj, chiffres avec
+ * Maj) ; é è ç à, absents de l'ASCII 7 bits du Microtan, donnent leur chiffre (2 7 9 0) ; AltGr :
+ * ~ # { [ | ` \ ^ @ ] }.
  */
 int hk_to_ascii(uint8_t keycode, uint8_t modifiers);
 

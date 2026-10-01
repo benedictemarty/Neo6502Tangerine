@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* Entrées de la page principale */
-enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME, IT_TAPE_PLAY, IT_TAPE_REC };
+enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME, IT_TAPE_PLAY, IT_TAPE_REC, IT_KEYBOARD };
 
 typedef struct { int kind, unit; } item;
 
@@ -19,6 +19,7 @@ static int main_items(const mt_menu *m, item *it)
         it[n++] = (item){ IT_TAPE_REC, 0 };
     }
     if (m->ngames) it[n++] = (item){ IT_GAMES, 0 };
+    if (m->keyboard) it[n++] = (item){ IT_KEYBOARD, 0 };
     it[n++] = (item){ IT_RESCAN, 0 };
     it[n++] = (item){ IT_RESET, 0 };
     it[n++] = (item){ IT_RESUME, 0 };
@@ -259,6 +260,7 @@ mm_action mm_key(mt_menu *m, int key)
         if (!m->usb && !m->net) mm_message(m, true, "Ni clé USB ni réseau : aucune bande à proposer");
         break;
     case IT_TAPE_REC: a.type = MM_ACT_TAPE_RECORD; break;
+    case IT_KEYBOARD: a.type = MM_ACT_KEYBOARD; break;
     case IT_GAMES:  m->page = MM_PAGE_GAMES; m->cursor = 0; m->scroll = 0; break;
     case IT_RESCAN: a.type = MM_ACT_RESCAN; break;
     case IT_RESET:  a.type = MM_ACT_RESET; break;
@@ -358,6 +360,15 @@ static void draw_main(const mt_menu *m, osd_surface_t *s)
             }
             row++;
             if (!play) row++;
+            continue;
+        }
+        if (it[i].kind == IT_KEYBOARD) {
+            line_sel(s, row, sel);
+            osd_putc(s, row, LEFT + 2, OSD_TRI_R, sel ? SEL : FRAME);
+            put(s, row, LEFT + 4, "Clavier :", BG, sel);
+            put(s, row, LEFT + 14, m->azerty ? "AZERTY (français)" : "QWERTY (US)", TITLE, sel);
+            put(s, row, LEFT + 34, "Entrée : changer", DIM, sel);
+            row++;
             continue;
         }
         static const char *const labels[] = { "", "Jeux intégrés", "Relire la clé USB et le réseau",

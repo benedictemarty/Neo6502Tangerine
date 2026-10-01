@@ -55,6 +55,7 @@ enum {
     MM_ACT_TAPE_INSERT, /* file : bande à lire (démarre aussitôt) */
     MM_ACT_TAPE_EJECT,
     MM_ACT_TAPE_RECORD, /* bascule l'enregistrement (nouveau fichier sur la clé) */
+    MM_ACT_KEYBOARD,    /* bascule QWERTY / AZERTY */
 };
 
 typedef struct {
@@ -74,6 +75,8 @@ typedef struct {
     bool        usb, net;           /* clé montée ; volume réseau monté */
     const char *net_label;          /* serveur (affiché) */
     const char *title;
+    bool        keyboard;           /* entrée « clavier » présente (clavier USB) */
+    bool        azerty;
     /* Cassette (TANEX) : fournie par la plate-forme */
     bool        tape;               /* entrées cassette présentes */
     const char *tape_name;          /* bande en lecture ("" : aucune) */

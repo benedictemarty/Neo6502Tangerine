@@ -78,6 +78,9 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
 - Clavier : les touches entrent dans une file de 16 ; la suivante n'est délivrée qu'après
   l'acquittement de la précédente par TANBUG (écriture `$BFF0`). Lettres en majuscules, Maj pour
   les minuscules, Ctrl+lettre pour les codes de contrôle, Retour arrière = `$7F`.
+  Disposition **QWERTY US** (défaut) ou **AZERTY français** : menu F1, entrée « Clavier », ou
+  `clavier=azerty` dans `MICROTAN.CFG`. AZERTY : rangée des chiffres comme sur le clavier (chiffres avec
+  Maj), é è ç à (absents de l'ASCII du Microtan) donnent 2 7 9 0, AltGr donne ~ # { [ | ` \ ^ @ ] }.
 - **F1** : **menu à l'écran** (OSD du socle, `src/mt_menu.c` + `pico/ui.c`, 120 × 34 cellules de 8 × 8 en
   960 × 544, rendu par le cœur 1 à la place de l'image, police en RAM). Le Microtan **continue de tourner**
   derrière le menu (l'horloge du 65C02 n'est pas arrêtée : la co-simulation a besoin de cycles de bus) ; le
@@ -96,7 +99,8 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   « enregistrement » : Entrée crée `K7_001.WAV`… (16 bits, 22 050 Hz) sur la clé et enregistre la sortie PB7
   jusqu'à une nouvelle pression. Lectures et écritures en flux (`src/wavfile.c`, tampon d'écriture de 4 Ko).
 - **`MICROTAN.CFG`** (racine de la clé, lu au montage, réécrit à chaque changement d'unité) :
-  `uniteN=CHEMIN`, `lectureN=1`, `secteursN=9|10`, `reseau=HÔTE[:PORT]`, `wifi=SSID`, `wifi_mdp=MOT` ;
+  `uniteN=CHEMIN`, `lectureN=1`, `secteursN=9|10`, `reseau=HÔTE[:PORT]`, `wifi=SSID`, `wifi_mdp=MOT`,
+  `clavier=azerty|qwerty` ;
   commentaires et clés inconnues conservés.
 - **Réseau `net:`** : serveur TNFS par le modem Wi-Fi **Neo6502picowifi** (Pico W) branché sur le hub USB
   (`neo_cdc_serial.c`, `neo_esp_at.h`, `neo_dgram_serial.h`, `neo_tnfs.h` du socle ; port TNFS du modem s'il

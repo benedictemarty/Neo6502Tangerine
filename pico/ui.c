@@ -17,6 +17,7 @@
 
 #include "ui.h"
 #include "wavfile.h"
+#include "hid_keys.h"
 
 /* Socle : clé USB (msc_app.c, neo_storage_fatfs.c) et modem (neo_cdc_serial.c) */
 extern bool msc_inquiry_complete;
@@ -85,6 +86,8 @@ static void config_load(void)
     if (!neo_file_load(NEO_VOL_USB, DK_CONFIG, (uint8_t *)cfg_text, sizeof cfg_text - 1, &n, false)) n = 0;
     cfg_text[n] = 0;
     dk_config_parse(&disks, cfg_text);
+    hk_set_layout(disks.azerty ? HK_AZERTY : HK_QWERTY);
+    menu.azerty = disks.azerty;
     if (disks.card) dk_config_apply(&disks);
     menu.net_label = disks.net;
 }
@@ -282,6 +285,13 @@ static void action(mm_action a)
     case MM_ACT_TAPE_RECORD:
         record_toggle();
         break;
+    case MM_ACT_KEYBOARD:
+        disks.azerty = !disks.azerty;
+        menu.azerty = disks.azerty;
+        hk_set_layout(disks.azerty ? HK_AZERTY : HK_QWERTY);
+        mm_message(&menu, false, disks.azerty ? "Clavier AZERTY (français)" : "Clavier QWERTY (US)");
+        config_save();
+        break;
     case MM_ACT_GAME:   osd_visible = false; ui_start_game(a.game); break;
     case MM_ACT_RESET:  osd_visible = false; ui_reset(); break;
     case MM_ACT_RESUME: osd_visible = false; break;
@@ -313,6 +323,7 @@ void ui_init(mt_machine *mt, tandos *card, const char *const *games, int ngames)
         mt_attach_tape(mt, &tape);
         menu.tape = true;
     }
+    menu.keyboard = true;
     menu.tape_name = tape_path;
     menu.rec_name = rec_path;
     dk_init(&disks, card);

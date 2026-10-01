@@ -30,6 +30,7 @@ typedef struct {
     dk_unit    unit[TD_UNITS];
     char       net[DK_PATH_MAX];    /* serveur TNFS « HÔTE[:PORT] » ("" : aucun) */
     char       wifi[33], wifi_pass[65];
+    bool       azerty;              /* clavier=azerty (défaut : qwerty) */
 } dk_set;
 
 void dk_init(dk_set *d, tandos *card);
@@ -41,7 +42,7 @@ bool dk_failed(const dk_set *d, int unit);          /* erreur d'accès depuis l'
 const char *dk_name(const dk_set *d, int unit);     /* nom affichable (sans répertoire) ou "" */
 
 /* MICROTAN.CFG : « clé=valeur » par ligne, # commentaire. Clés : uniteN=CHEMIN, lectureN=1, secteursN=9|10,
- * reseau=HÔTE[:PORT], wifi=SSID, wifi_mdp=MOT. */
+ * reseau=HÔTE[:PORT], wifi=SSID, wifi_mdp=MOT, clavier=azerty|qwerty. */
 bool dk_config_value(const char *text, const char *key, char *out, int n);
 void dk_config_parse(dk_set *d, const char *text);
 /* Texte de configuration : lignes inconnues et commentaires de `old` gardés, clés de dk_set réécrites. */

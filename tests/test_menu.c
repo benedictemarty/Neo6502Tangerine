@@ -103,7 +103,13 @@ static void test_config(void)
     int n = dk_config_format(&dk, t, out, sizeof out);
     CHECK(n > 0 && strstr(out, "# commentaire\n") && strstr(out, "autre=garde\n") && strstr(out, "reseau=10.0.0.2:16384"));
     CHECK(strstr(out, "unite0=MAITRE.IMG\nlecture0=1\n") && strstr(out, "unite3=net:/JEUX.IMG\n"));
-    CHECK(!strstr(out, "unite1=") && !strstr(out, "secteurs1="));
+    CHECK(!strstr(out, "unite1=") && !strstr(out, "secteurs1=") && strstr(out, "clavier=qwerty\n"));
+    CHECK(!dk.azerty);
+    dk_config_parse(&dk, "clavier=azerty\n");
+    CHECK(dk.azerty);
+    n = dk_config_format(&dk, "clavier=qwerty\nautre=1\n", out, sizeof out);
+    CHECK(n > 0 && strstr(out, "clavier=azerty\n") && !strstr(out, "clavier=qwerty") && strstr(out, "autre=1\n"));
+    dk_config_parse(&dk, t);
     CHECK(dk_config_format(&dk, t, out, 20) < 0);                /* tampon trop petit */
     n = dk_config_format(&dk, "", out, sizeof out);
     CHECK(n > 0 && out[0] == '#' && strstr(out, "unite0=MAITRE.IMG"));
@@ -247,6 +253,21 @@ static void test_menu_tape(void)
     CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 8);
 }
 
+static void test_menu_keyboard(void)
+{
+    setup(false);
+    mm.disks = NULL;
+    mm.keyboard = true;
+    mm_open(&mm);
+    const char *t = draw();
+    CHECK(strstr(t, "Clavier :") && strstr(t, "QWERTY (US)"));
+    mm_key(&mm, MM_KEY_DOWN);                                    /* Jeux, puis Clavier */
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_KEYBOARD);
+    mm.azerty = true;
+    t = draw();
+    CHECK(strstr(t, "AZERTY (fran") != NULL);
+}
+
 static void test_menu_many_files(void)
 {
     static neo_mem_file_t many[40];
@@ -321,6 +342,7 @@ int main(void)
     test_menu_browse();
     test_menu_many_files();
     test_menu_tape();
+    test_menu_keyboard();
     test_wav();
     printf("---- menu : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
