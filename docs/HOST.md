@@ -17,6 +17,7 @@ make host
 | `--no-keyboard` | pas de clavier : `$BFF3` lit `$7F` (connecteur vide de MAME) |
 | `--sound` | carte son Bulldog (2 × AY-3-8910 en `$BC00-$BC03`) |
 | `--colour-vdu` | Colour VDU de Mousepacket (`$A000-$A7FF`, MC6845 en `$A7F0`/`$A7F1`) : TANBUG V3B y affiche « TANBUG V3B » en 64 colonnes |
+| `--screenshot-vdu F` | écran de la Colour VDU en PPM 768 × 500, 8 couleurs (rendu SAA5050, `src/teletext.c`) |
 | `--wav F` | sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique `--sound` |
 | `--ay-log F` | journal des écritures `$BC00-$BC03` (cycle, adresse, valeur) |
 | `--load-boot F` | instantané démarré comme sur la carte : reset puis amorce en `$BF00` ; mêmes écrans que `--load` (14 jeux, 29 cycles plus tard) |

@@ -65,6 +65,12 @@ if [ -f "$TANEX" ]; then
         --type-at '1500000:MFC00\n' --dump-ram "$TMP/v.bin"
     check "Colour VDU : TANBUG V3B écrit sa bannière en 64 colonnes" bash -c "tail -c +\$((0xA5C0 + 1)) '$TMP/v.bin' | head -c 10 | grep -q 'TANBUG V3B'"
     check "Colour VDU : TANBUG V3B répond (MFC00) dans la RAM vidéo" bash -c "tail -c +\$((0xA600 + 1)) '$TMP/v.bin' | head -c 9 | grep -q 'MFC00,A0,'"
+    "$HOST" --rom "$ROOT/roms/mt65/tanbug3b.k3" --tanex "$TANEX" --colour-vdu --cycles 2000000 --screenshot-vdu "$TMP/v.ppm"
+    check "Colour VDU : capture PPM 768x500" bash -c "head -c 15 '$TMP/v.ppm' | grep -q '^P6' && [ \$(stat -c%s '$TMP/v.ppm') -eq \$((15 + 768 * 500 * 3)) ]"
+    check "Colour VDU : texte blanc sur la rangée 23 (TANBUG V3B)" bash -c "python3 -c \"
+import sys; d=open('$TMP/v.ppm','rb').read()[15:]
+row=[d[(y*768+x)*3:(y*768+x)*3+3] for y in range(460,480) for x in range(0,120)]
+sys.exit(0 if any(p==bytes([255,255,255]) for p in row) else 1)\""
     check "Colour VDU : largeur de ligne 64 en \$A640" bash -c "[ \$(od -An -tu1 -j \$((0xA640)) -N1 '$TMP/v.bin') -eq 64 ]"
     check "--no-keyboard : \$BFF3 lit \$7F" bash -c "'$HOST' --no-keyboard --cycles 1000 >/dev/null"
 else

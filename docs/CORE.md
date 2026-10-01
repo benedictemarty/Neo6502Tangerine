@@ -60,6 +60,16 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
 - Pas de référence exécutable : MAME 0.277 (paquet système) plante (SIGSEGV) avec `mt65 -tanbus:1 mpvdu`,
   avec ou sans script ; microtan65 n'a pas de mode sans fenêtre.
 
+## Télétexte (`src/teletext.c`, d'après MAME `saa5050.cpp` et `mpvdu.cpp`)
+
+- 12 × 20 pixels par caractère, 768 × 500 ; police Bedstead (CC0, `bbc_teletext_font.h` du socle) copiée en RAM
+  (le cœur 1 la lira) ; arrondi des caractères, mosaïques contiguës et séparées, maintien graphique, double
+  hauteur (la rangée suivante reprend les données), clignotement (`image & $30`), fond (0x1C, 0x1D),
+  dissimulation ; codes de couleur appliqués à la case suivante (set-after) ; bit 7 : couleurs inversées.
+- Au-delà de MAME (qui lit 25 × 64 octets depuis 0 et n'affiche pas de curseur) : adresse de début R12-R13 et
+  curseur R14-R15 du MC6845 (lignes R10-R11, modes de clignotement de R10).
+- Police : Bedstead redessine le SAA5050, ce n'est pas la ROM d'origine (non disponible).
+
 ## Écarts connus avec MAME
 
 - MAME remplit la RAM vidéo au hasard au démarrage ; le cœur la met à zéro (déterminisme).

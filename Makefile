@@ -9,15 +9,15 @@ PICO_BUILD = $(BUILD)/pico
 # Briques du socle Neo6502 (reload-emulator) à une étiquette épinglée (ADR 0004) : scripts/fetch_socle.sh.
 SOCLE = $(BUILD)/socle
 SOCLE_TAG ?= socle-2026-10-01-4
-CORE_SRC = src/microtan.c src/via6522.c src/bulldog.c src/mpvdu.c
-CORE_DEP = $(CORE_SRC) src/microtan.h src/via6522.h src/bulldog.h src/mpvdu.h $(SOCLE)/SOCLE
-CORE_INC = -I$(SOCLE)/src/chips
+CORE_SRC = src/microtan.c src/via6522.c src/bulldog.c src/mpvdu.c src/teletext.c
+CORE_DEP = $(CORE_SRC) src/microtan.h src/via6522.h src/bulldog.h src/mpvdu.h src/teletext.h $(SOCLE)/SOCLE
+CORE_INC = -I$(SOCLE)/src/chips -I$(SOCLE)/src/systems
 # Second SDK (1.5.1, celui de reload-emulator et des autres projets Neo6502) : compatibilité du correctif PicoDVI.
 PICO_SDK15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/pico-sdk
 PICO_TINYUSB15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/tinyusb
 BUILD   := build
 
-.PHONY: all references roms socle test-core1 host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
+.PHONY: all references roms socle test-core1 test-teletext host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
 
 all: test
 
@@ -48,6 +48,13 @@ $(BUILD)/test_via: tests/test_via.c src/via6522.c src/via6522.h
 
 test-via: $(BUILD)/test_via
 	./$(BUILD)/test_via
+
+$(BUILD)/test_teletext: tests/test_teletext.c src/teletext.c src/teletext.h src/mpvdu.c src/mpvdu.h $(SOCLE)/SOCLE
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_teletext.c src/teletext.c src/mpvdu.c
+
+test-teletext: $(BUILD)/test_teletext
+	./$(BUILD)/test_teletext
 
 $(BUILD)/test_hid_keys: tests/test_hid_keys.c src/hid_keys.c src/hid_keys.h
 	@mkdir -p $(BUILD)
@@ -108,7 +115,7 @@ test-host: $(BUILD)/mt_host
 test-golden: $(BUILD)/mt_host
 	./tests/test_golden_mame.sh
 
-test: test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim test-core1 firmware-sdk15
+test: test-roms test-core test-teletext test-via test-hid test-scale test-host test-golden test-cosim test-core1 firmware-sdk15
 
 clean:
 	rm -rf $(BUILD)

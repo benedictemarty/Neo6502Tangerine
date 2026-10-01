@@ -9,6 +9,7 @@
 #include "cpu/cpu65c02.h"
 #include "../src/microtan.h"
 #include "../src/snapshot.h"
+#include "../src/teletext.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -136,6 +137,25 @@ static void wav_header(FILE *f, uint32_t n)
     fwrite(h, 1, sizeof h, f);
 }
 
+static int write_vdu_ppm(const char *path, unsigned frame)
+{
+    static uint8_t px[TT_W];
+    bool bottom[TT_ROWS];
+    FILE *f = fopen(path, "wb");
+    if (!f) return -1;
+    tt_init();
+    tt_frame_rows(&h.mt.cvdu, bottom);
+    fprintf(f, "P6\n%d %d\n255\n", TT_W, TT_H);
+    for (int y = 0; y < TT_H; y++) {
+        tt_render_line(&h.mt.cvdu, bottom, y, frame, px);
+        for (int x = 0; x < TT_W; x++) {
+            uint8_t c = px[x];
+            fputc(c & 1 ? 255 : 0, f); fputc(c & 2 ? 255 : 0, f); fputc(c & 4 ? 255 : 0, f);
+        }
+    }
+    return fclose(f);
+}
+
 static void usage(void)
 {
     fprintf(stderr,
@@ -155,6 +175,7 @@ static void usage(void)
         "  --type-at C:TEXTE  frappe TEXTE à partir du cycle C (\\n = RETURN) ; répétable (8 au plus)\n"
         "  --screen-text F    écran final en texte (32x16)\n"
         "  --screenshot F     écran final en PGM 256x256\n"
+        "  --screenshot-vdu F écran de la Colour VDU en PPM 768x500 (8 couleurs)\n"
         "  --trace F          trace par instruction\n"
         "  --dump-ram F       RAM $0000-$FFFF finale (lecture sans effet de bord)\n");
 }
@@ -162,7 +183,7 @@ static void usage(void)
 int main(int argc, char **argv)
 {
     const char *rom_path = "roms/mt65/tanbug_orig.k3", *cs_path = "roms/mt65/charset.rom";
-    const char *text_out = NULL, *pgm_out = NULL, *trace_out = NULL, *dump_out = NULL;
+    const char *text_out = NULL, *pgm_out = NULL, *trace_out = NULL, *dump_out = NULL, *vdu_out = NULL;
     const char *tanex_path = NULL, *load_path = NULL, *boot_path = NULL;
     bool no_keyboard = false, sound = false, colour_vdu = false;
     const char *wav_path = NULL;
@@ -189,6 +210,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--cycles"))      cycles = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--screen-text")) text_out = v;
         else if (!strcmp(a, "--screenshot"))  pgm_out = v;
+        else if (!strcmp(a, "--screenshot-vdu")) vdu_out = v;
         else if (!strcmp(a, "--trace"))       trace_out = v;
         else if (!strcmp(a, "--dump-ram"))    dump_out = v;
         else if (!strcmp(a, "--type-at")) {
@@ -276,6 +298,10 @@ int main(int argc, char **argv)
     int rc = 0;
     if (text_out && write_screen_text(text_out)) rc = 1;
     if (pgm_out && write_pgm(pgm_out)) rc = 1;
+    if (vdu_out) {
+        if (!h.mt.colour_vdu) { fprintf(stderr, "mt_host: --screenshot-vdu demande --colour-vdu\n"); rc = 1; }
+        else if (write_vdu_ppm(vdu_out, (unsigned)(h.cpu.cycles / 15000))) rc = 1;   /* ~50 images/s */
+    }
     if (dump_out) {
         FILE *f = fopen(dump_out, "wb");
         if (!f) rc = 1;
