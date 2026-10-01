@@ -145,12 +145,16 @@ static void test_menu_main(void)
     CHECK(mm.cursor == 4);
     mm_key(&mm, MM_KEY_HOME);
     mm_key(&mm, MM_KEY_UP);                                      /* bouclage : dernière entrée */
-    CHECK(mm.cursor == 11);
+    CHECK(mm.cursor == 12);
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESUME);
     mm_key(&mm, MM_KEY_UP);
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESET);
     mm_key(&mm, MM_KEY_UP);
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESCAN);
+    mm_key(&mm, MM_KEY_UP);                                      /* jeux de la clé et du réseau */
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_NONE && mm.page == MM_PAGE_BROWSE && mm.target == MM_TARGET_GAMES);
+    mm_key(&mm, MM_KEY_ESC);
+    CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 9);
     mm_key(&mm, MM_KEY_UP);
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_NONE && mm.page == MM_PAGE_GAMES);
     t = draw();
@@ -261,11 +265,41 @@ static void test_menu_keyboard(void)
     mm_open(&mm);
     const char *t = draw();
     CHECK(strstr(t, "Clavier :") && strstr(t, "QWERTY (US)"));
-    mm_key(&mm, MM_KEY_DOWN);                                    /* Jeux, puis Clavier */
+    mm_key(&mm, MM_KEY_DOWN);                                    /* Jeux, jeux de la clé, puis Clavier */
+    mm_key(&mm, MM_KEY_DOWN);
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_KEYBOARD);
     mm.azerty = true;
     t = draw();
     CHECK(strstr(t, "AZERTY (fran") != NULL);
+}
+
+static void test_menu_game_files(void)
+{
+    static uint8_t g[16];
+    static neo_mem_file_t files[] = { { "ZAP.M65", g, sizeof g, 0 }, { "D.IMG", img_b, sizeof img_b, 0 },
+                                      { "ALPHA.dmp", g, sizeof g, 0 }, { "K7.WAV", g, sizeof g, 0 } };
+    static neo_mem_volume_t vol = { files, 4 };
+    setup(true);
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_mem_ops, &vol);
+    static neo_mem_file_t nf[] = { { "NET.M65", g, sizeof g, 0 } };
+    static neo_mem_volume_t nv = { nf, 1 };
+    neo_storage_set(NEO_VOL_NET, "Réseau", &neo_storage_mem_ops, &nv);
+    mm.disks = NULL;
+    mm_open(&mm);
+    mm_key(&mm, MM_KEY_DOWN);                                    /* Jeux intégrés, puis jeux de la clé */
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_NONE && mm.target == MM_TARGET_GAMES);
+    CHECK(mm.nfiles == 3 && !strcmp(mm.files[0].name, "ALPHA.dmp") && !strcmp(mm.files[1].name, "ZAP.M65") &&
+          !strcmp(mm.files[2].name, "net:/NET.M65"));
+    CHECK(mm.cursor == 1);
+    const char *t = draw();
+    CHECK(strstr(t, "choisir un instantan") && strstr(t, "(retour)") && strstr(t, "ZAP.M65") && !strstr(t, "D.IMG"));
+    mm_key(&mm, 'n');
+    mm_action a = mm_key(&mm, MM_KEY_ENTER);
+    CHECK(a.type == MM_ACT_GAME_FILE && !strcmp(mm.files[a.file].name, "net:/NET.M65"));
+    CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 1);
+    mm_key(&mm, MM_KEY_ENTER);
+    mm_key(&mm, MM_KEY_HOME);
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_NONE && mm.page == MM_PAGE_MAIN);   /* (retour) */
 }
 
 static void test_menu_many_files(void)
@@ -343,6 +377,7 @@ int main(void)
     test_menu_many_files();
     test_menu_tape();
     test_menu_keyboard();
+    test_menu_game_files();
     test_wav();
     printf("---- menu : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

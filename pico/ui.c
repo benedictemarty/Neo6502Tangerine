@@ -18,6 +18,7 @@
 #include "ui.h"
 #include "wavfile.h"
 #include "hid_keys.h"
+#include "snapshot.h"
 
 /* Socle : clé USB (msc_app.c, neo_storage_fatfs.c) et modem (neo_cdc_serial.c) */
 extern bool msc_inquiry_complete;
@@ -230,6 +231,33 @@ static void record_toggle(void)
     mm_message(&menu, true, "Enregistrement : fichier impossible à créer");
 }
 
+/* ---- Jeux de la clé et du réseau (.m65, .dmp) ---- */
+
+static void game_file(const char *path)
+{
+    neo_file_t f;
+    char msg[96];
+    uint8_t head[4];
+    if (!neo_file_open_path(&f, path, NEO_READ) || !neo_file_read(&f, 0, head, f.size < 4 ? f.size : 4)) {
+        neo_file_close(&f);
+        mm_message(&menu, true, "Jeu illisible");
+        return;
+    }
+    size_t need = f.size == MT_DMP_SIZE ? 0x2000 : mt_m65_ram_bytes(head, f.size);
+    uint32_t have = machine->tanram && machine->ram_size >= 0x2000 ? MT_RAM_MAX : machine->ram_size;
+    if (!need) {
+        snprintf(msg, sizeof msg, "%s : ni .DMP ni .M65 reconnu", path);
+        mm_message(&menu, true, msg);
+    } else if (need > have) {
+        snprintf(msg, sizeof msg, "%s demande %u octets de RAM (%u présents ; TANRAM : option MT_TANRAM)",
+                 path, (unsigned)need, (unsigned)have);
+        mm_message(&menu, true, msg);
+    } else if (ui_start_snapshot(neo_file_read_cb, &f, f.size, path)) {
+        osd_visible = false;
+    } else mm_message(&menu, true, "Jeu illisible (lecture interrompue)");
+    neo_file_close(&f);
+}
+
 /* ---- Actions du menu ---- */
 
 static void reinsert(int unit, bool ro, int spt)
@@ -292,6 +320,7 @@ static void action(mm_action a)
         mm_message(&menu, false, disks.azerty ? "Clavier AZERTY (français)" : "Clavier QWERTY (US)");
         config_save();
         break;
+    case MM_ACT_GAME_FILE: game_file(menu.files[a.file].name); break;
     case MM_ACT_GAME:   osd_visible = false; ui_start_game(a.game); break;
     case MM_ACT_RESET:  osd_visible = false; ui_reset(); break;
     case MM_ACT_RESUME: osd_visible = false; break;

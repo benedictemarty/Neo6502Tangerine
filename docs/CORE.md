@@ -99,12 +99,27 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
 - FORMAT de TANDOS 65 v1.0 écrit des pistes **FM** de **9** secteurs (pas d'octets A1) et **81** pistes (0 à
   80) : l'analyse des pistes écrites accepte les marques FM ; le cache de piste est relu après un WRITE TRACK ;
   les pistes au-delà de l'image se lisent formatées et vides, ce qu'on y écrit est perdu. La disquette maître
-  publiée a 10 secteurs par piste (versions suivantes de TANDOS, voir MATERIEL.md).
+  publiée a 10 secteurs par piste : le manuel TANDOS-R l'explique (« The original TANDOS laid down 9 sectors
+  [...] This was subsequently increased to 10 sectors per track. TANDOS-R formats disks with 10 »).
 - Validé avec TANBUG V3B + TANEX + Colour VDU : DIR de la disquette maître, REN (un octet change), FORMAT,
   INIT et DIR d'une disquette neuve (718 pages). Pas de comparaison MAME (la Colour VDU y plante).
+
+## Instantanés (`src/snapshot.c`)
+
+- `.DMP` (8 263 octets) et `.M65`. Le champ de taille d'un `.M65` est lu des deux façons connues : adresse
+  de fin incluse (MAME, n + 1 octets) ou nombre d'octets (geo255 ; seul `.M65` long connu : `blibble.m65`,
+  45 213 octets pour `$B000`) ; la taille du fichier tranche. Version ≥ 1 (geo255) : 4 plans haute
+  résolution de 8 Ko à la fin, ignorés. Chargement en flux (`mt_snapshot_load_stream`, tampon de 256 octets).
+- `blibble.m65` demande 44 Ko de RAM (TANEX + TANRAM) ; il a été pris pendant l'attente clavier de TANBUG
+  (PC `$FE03`) : l'adresse de lancement du programme n'est pas connue.
+
+## TANRAM (`mt_enable_tanram`, MAME `tanram.cpp`)
+
+- 40 Ko de RAM en `$2000-$BBFF`, indépendante de TANEX (`$0400-$1FFF`) ; les cartes d'E/S (Colour VDU,
+  TANDOS) restent prioritaires.
 
 ## Écarts connus avec MAME
 
 - MAME remplit la RAM vidéo au hasard au démarrage ; le cœur la met à zéro (déterminisme).
 - Clavier hexa (`$BFF2`) : colonne mémorisée, lecture de rangée non émulée.
-- TANEX est comparée à MAME ; TANRAM et la carte son ne sont pas émulées (retirées de MAME pour la comparaison).
+- TANEX est comparée à MAME ; TANRAM et la carte son sont retirées de MAME pour la comparaison.

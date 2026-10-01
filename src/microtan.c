@@ -64,6 +64,11 @@ void mt_enable_tandos(mt_machine *m, tandos *t, const uint8_t *rom)
     m->disk = t;
 }
 
+void mt_enable_tanram(mt_machine *m)
+{
+    m->tanram = true;
+}
+
 void mt_attach_tape(mt_machine *m, mt_tape *t)
 {
     m->tape = t;
@@ -122,7 +127,7 @@ MT_HOT static void acia_write(mt_machine *m, uint16_t addr, uint8_t value)
 
 MT_HOT static bool is_ram(const mt_machine *m, uint16_t addr)
 {
-    return addr < m->ram_size;
+    return addr < m->ram_size || (m->tanram && addr >= 0x2000 && addr < MT_RAM_MAX);
 }
 
 MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)

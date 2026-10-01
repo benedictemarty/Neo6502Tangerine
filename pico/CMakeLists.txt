@@ -40,6 +40,7 @@ set(MT_ROM ${MT_ROM_DEFAULT} CACHE FILEPATH "ROM moniteur 2 Ko")
 set(MT_CHARSET ${MT_ROOT}/roms/mt65/charset.rom CACHE FILEPATH "Jeu de caractères 2 Ko")
 set(MT_RAM_SIZE 0x400 CACHE STRING "RAM depuis $0000 (TANEX la porte à $2000 au moins)")
 option(MT_TANEX "Carte TANEX (BASIC, XBUG, VIA, RAM jusqu'à $1FFF)" ON)
+option(MT_TANRAM "Carte TANRAM : 40 Ko de RAM en $2000-$BBFF (MAME tanram.cpp)" OFF)
 option(MT_SOUND "Carte son Bulldog (2 x AY-3-8910, sortie PWM GPIO20 par audio.c du socle)" ON)
 option(MT_COLOUR_VDU "Colour VDU de Mousepacket (64 x 25 Télétexte, F2 bascule d'écran) ; moniteur TANBUG V3B" OFF)
 # Jeux .dmp intégrés au firmware (menu F1) ; non versionnés (references/, scripts/fetch_references.sh).
@@ -129,6 +130,7 @@ target_compile_definitions(microtan PRIVATE
     $<$<BOOL:${MT_SOUND}>:MT_SOUND=1>
     $<$<BOOL:${MT_COLOUR_VDU}>:MT_COLOUR_VDU=1>
     $<$<BOOL:${MT_TANDOS}>:MT_TANDOS=1>
+    $<$<BOOL:${MT_TANRAM}>:MT_TANRAM=1>
     NEO_FATFS_FILES=9           # 8 unités TANDOS + MICROTAN.CFG
     CFG_TUH_CDC=2               # modem Wi-Fi (Neo6502picowifi) : port AT + port TNFS (réseau net:)
     CFG_TUH_CDC_RX_BUFSIZE=256

@@ -277,6 +277,22 @@ void ui_reset(void)
     req_reset = true;
 }
 
+/* Instantané de la clé ou du réseau, lu en flux : RAM chargée, amorce armée, puis reset du 65C02. */
+bool ui_start_snapshot(bool (*read)(void *, uint32_t, uint8_t *, uint32_t), void *ctx, uint32_t size, const char *name)
+{
+    mt_cpu_regs r;
+    bus_hold_reset();
+    mt_reset(&state.mt);
+    bool ok = mt_snapshot_load_stream(&state.mt, read, ctx, size, &r) == 0;
+    if (ok) {
+        mt_snapshot_arm_boot(&state.mt, &r, boot_stub);
+        printf("jeu %s\n", name);
+    } else screen_clear();
+    held_cycles(RESET_CYCLES);
+    bus_release_reset();
+    return ok;
+}
+
 /* Jeu choisi dans le menu : RAM chargée, amorce armée, puis reset du 65C02. */
 void ui_start_game(int i)
 {
@@ -304,6 +320,9 @@ int main(void)
     mt_init(&state.mt, mt_rom, mt_charset, MT_RAM_SIZE);
 #ifdef MT_TANEX
     mt_enable_tanex(&state.mt, mt_tanex_rom);
+#endif
+#ifdef MT_TANRAM
+    mt_enable_tanram(&state.mt);
 #endif
 #ifdef MT_COLOUR_VDU
     mt_enable_colour_vdu(&state.mt);

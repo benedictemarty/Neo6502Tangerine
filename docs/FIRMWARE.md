@@ -88,6 +88,9 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   Entrée : RAM chargée, amorce en `$BF00` — vecteur de reset détourné, `snapshot.h` —, reset du 65C02), relire
   la clé et le réseau, réinitialiser, reprendre. **Échap** ou **F1** referme le menu, sans reset.
   **F12** : reset à tout moment (écran vidé). Hors du menu, Échap est une touche du Microtan (`$1B`).
+- **Jeux de la clé et du réseau** : menu F1, entrée « Jeux de la clé USB et du réseau » : `.m65`/`.dmp`
+  lus en flux puis démarrés par l'amorce, comme les jeux intégrés ; refus si la RAM manque (`MT_TANRAM`,
+  option CMake, OFF par défaut : 40 Ko en `$2000-$BBFF`).
 - **Disquettes TANDOS** (option CMake `MT_TANDOS`, ON avec `MT_COLOUR_VDU`, car seul TANBUG V3B s'en sert) :
   dans le menu, une unité (lecteur × 2 + face), Entrée : sélecteur des `.img`/`.dsk` de la **clé USB** (FatFs,
   `msc_app.c` du socle) et du **réseau** (`net:/…`) ; Suppr : éjecter ; L : lecture seule ; G : géométrie

@@ -8,6 +8,7 @@
 #ifndef SNAPSHOT_H
 #define SNAPSHOT_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -20,11 +21,17 @@ typedef struct {
 
 #define MT_DMP_SIZE 8263
 
-/* Taille attendue d'un .M65 d'après son en-tête ; 0 si trop court. */
+/* `size` si c'est un .M65 valide (adresse de fin incluse comme MAME, ou nombre d'octets comme geo255 ;
+ * version >= 1 : 4 plans haute résolution de 8 Ko à la fin, ignorés), 0 sinon. */
 size_t mt_m65_expected_size(const uint8_t *data, size_t size);
+/* RAM demandée par un .M65 (octets depuis $0000), 0 si le format est inconnu. */
+size_t mt_m65_ram_bytes(const uint8_t *data, size_t size);
 
 /* Charge l'instantané dans la machine ; 0 si correct, -1 si le format est inconnu. */
 int mt_snapshot_load(mt_machine *m, const uint8_t *data, size_t size, mt_cpu_regs *regs);
+/* Même chose, lu par blocs (rappel à position, signature de neo_file_read_cb) : fichier de la clé ou du réseau. */
+typedef bool (*mt_snap_read_fn)(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len);
+int mt_snapshot_load_stream(mt_machine *m, mt_snap_read_fn read, void *ctx, uint32_t size, mt_cpu_regs *regs);
 
 /*
  * Démarrage d'un instantané sur un vrai 6502, dont on ne peut pas écrire les registres : après

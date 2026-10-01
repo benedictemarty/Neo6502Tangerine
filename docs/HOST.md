@@ -88,7 +88,7 @@ suivants sont décalés de 12) ; nous suivons le format documenté (16), comme l
 Les `.DMP` (8 263 octets) ne sont pas concernés.
 
 Les 14 jeux `.dmp` de microtan65 se chargent et s'affichent (`make test-host`) ; `blibble.m65` demande
-de la RAM jusqu'à `$AFFF` (TANRAM, non émulée).
+de la RAM jusqu'à `$AFFF` : `--tanex --tanram` (TANRAM, depuis v0.22.0).
 
 ## Comparaison avec MAME (`make test-golden`)
 

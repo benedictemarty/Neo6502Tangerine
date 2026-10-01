@@ -34,6 +34,8 @@ void ui_toggle(void);
 
 /* Fournis par main.c */
 void ui_start_game(int game);
+/* Instantané lu en flux (fichier de la clé ou du réseau) puis démarré par l'amorce ; false si illisible. */
+bool ui_start_snapshot(bool (*read)(void *, uint32_t, uint8_t *, uint32_t), void *ctx, uint32_t size, const char *name);
 void ui_reset(void);
 
 #endif

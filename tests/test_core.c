@@ -651,6 +651,51 @@ static void test_tape(void)
     CHECK(changes >= 9 && changes <= 11);                    /* demi-période de 12 cycles (N + 2) */
 }
 
+static void test_tanram(void)
+{
+    setup();
+    mt_write(&m, 0x2000, 0x11);
+    CHECK(mt_read(&m, 0x2000) == 0xFF);                       /* sans TANRAM : bus ouvert */
+    mt_enable_tanram(&m);
+    mt_write(&m, 0x2000, 0x11);
+    mt_write(&m, 0xBBFF, 0x22);
+    CHECK(mt_read(&m, 0x2000) == 0x11 && mt_read(&m, 0xBBFF) == 0x22);
+    mt_write(&m, 0x1000, 0x33);
+    CHECK(mt_read(&m, 0x1000) == 0xFF);                       /* $0400-$1FFF : TANEX, absente */
+    mt_write(&m, 0xBC00, 0x44);
+    CHECK(mt_read(&m, 0xBC00) == 0xFF);                       /* au-delà : E/S */
+    mt_enable_colour_vdu(&m);
+    mt_write(&m, 0xA000, 0x55);
+    CHECK(m.mem[0xA000] != 0x55 && m.cvdu.ram[0] == 0x55);    /* la Colour VDU prime sur TANRAM */
+}
+
+/* .M65 : adresse de fin incluse (MAME) ou nombre d'octets (geo255, blibble.m65), version 1 (haute résolution). */
+static void test_m65_conventions(void)
+{
+    static uint8_t f[4 + 0x3000 + 153 + 4 * 8192];
+    size_t tail = 153;                                        /* VIA, VIA, E/S, $BC04, chunky, AY, AY, bits, CPU */
+    for (int conv = 0; conv < 3; conv++) {
+        size_t bytes = 0x3000;
+        size_t field = conv == 0 ? 0x2FFF : 0x3000;           /* 0 : MAME (fin incluse), 1-2 : nombre (geo255) */
+        size_t size = 4 + bytes + tail + (conv == 2 ? 4 * 8192 : 0);
+        memset(f, 0, sizeof f);
+        f[0] = conv == 2;                                     /* version 1 : 4 plans haute résolution à la fin */
+        f[2] = (uint8_t)field; f[3] = (uint8_t)(field >> 8);
+        f[4 + 0x2ABC] = 0x5A;
+        uint8_t *r = f + 4 + bytes + 48 + 1 + 1 + 32 + 64;      /* registres */
+        r[0] = 0x34; r[1] = 0x12; r[2] = 0x04; r[3] = 0xAA; r[6] = 0xF0;
+        CHECK(mt_m65_expected_size(f, size) == size);
+        CHECK(mt_m65_ram_bytes(f, size) == bytes);
+        CHECK(mt_m65_expected_size(f, size - 2) == 0);      /* size - 1 : valide selon l autre convention */
+        setup();
+        mt_enable_tanex(&m, NULL);
+        mt_enable_tanram(&m);
+        mt_cpu_regs regs;
+        CHECK(mt_snapshot_load(&m, f, size, &regs) == 0);
+        CHECK(mt_read(&m, 0x2ABC) == 0x5A && regs.pc == 0x1234 && regs.a == 0xAA && regs.s == 0xF0);
+    }
+}
+
 static void test_real_rom(void)
 {
     uint8_t r[MT_ROM_SIZE], c[MT_CHARSET_SIZE];
@@ -696,6 +741,8 @@ int main(void)
     test_tandos_write_protect_and_format();
     test_tandos_stream();
     test_tape();
+    test_tanram();
+    test_m65_conventions();
     test_real_rom();
     printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

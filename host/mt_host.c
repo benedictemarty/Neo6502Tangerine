@@ -109,10 +109,11 @@ static int load_snapshot(const char *path, bool boot)
     if (!f) { fprintf(stderr, "mt_host: impossible d'ouvrir %s\n", path); return -1; }
     size_t n = fread(buf, 1, sizeof buf, f);
     fclose(f);
-    size_t need = n == MT_DMP_SIZE ? 0x2000 : (size_t)(buf[2] | (buf[3] << 8)) + 1;
-    if (n >= 4 && h.mt.ram_size < need)
-        fprintf(stderr, "mt_host: %s demande %zu octets de RAM (%u présents : --tanex, --ram)\n",
-                path, need, (unsigned)h.mt.ram_size);
+    size_t need = n == MT_DMP_SIZE ? 0x2000 : mt_m65_ram_bytes(buf, n);
+    uint32_t have = h.mt.tanram && h.mt.ram_size >= 0x2000 ? MT_RAM_MAX : h.mt.ram_size;   /* contiguë depuis $0000 */
+    if (need && have < need)
+        fprintf(stderr, "mt_host: %s demande %zu octets de RAM (%u présents : --tanex, --ram, --tanram)\n",
+                path, need, (unsigned)have);
     mt_cpu_regs r;
     if (mt_snapshot_load(&h.mt, buf, n, &r)) { fprintf(stderr, "mt_host: %s : format inconnu\n", path); return -1; }
     if (boot) {                                   /* comme le firmware : amorce puis reset du 6502 */
@@ -239,6 +240,7 @@ static void usage(void)
         "  --charset F        jeu de caractères 2 Ko (défaut roms/mt65/charset.rom)\n"
         "  --ram N            taille RAM en octets depuis $0000 (défaut 1024)\n"
         "  --tanex F          ajoute TANEX avec la ROM F (14 Ko, $C000-$F7FF) ; RAM portée à $2000\n"
+        "  --tanram           ajoute TANRAM : 40 Ko de RAM en $2000-$BBFF\n"
         "  --load F           charge un instantané .dmp/.m65 au cycle 0 (registres CPU compris, sans reset)\n"
         "  --no-keyboard      pas de clavier : $BFF3 lit $7F (comme MAME -keyboard \"\")\n"
         "  --sound            carte son Bulldog (2 x AY-3-8910 en $BC00-$BC03)\n"
@@ -271,7 +273,7 @@ int main(int argc, char **argv)
     const char *rom_path = "roms/mt65/tanbug_orig.k3", *cs_path = "roms/mt65/charset.rom";
     const char *text_out = NULL, *pgm_out = NULL, *trace_out = NULL, *dump_out = NULL, *vdu_out = NULL;
     const char *tanex_path = NULL, *load_path = NULL, *boot_path = NULL;
-    bool no_keyboard = false, sound = false, colour_vdu = false;
+    bool no_keyboard = false, sound = false, colour_vdu = false, tanram = false;
     const char *net_server = NULL;
     const char *tandos_path = NULL, *vdu_text_out = NULL, *disk_arg[TD_UNITS] = { 0 };
     const char *wav_path = NULL, *tape_in_path = NULL, *tape_out_path = NULL;
@@ -287,6 +289,7 @@ int main(int argc, char **argv)
         if (!strcmp(a, "--no-keyboard")) { no_keyboard = true; continue; }
         if (!strcmp(a, "--sound")) { sound = true; continue; }
         if (!strcmp(a, "--colour-vdu")) { colour_vdu = true; continue; }
+        if (!strcmp(a, "--tanram")) { tanram = true; continue; }
         if (!v && strcmp(a, "--help") != 0) { usage(); return 2; }
         if      (!strcmp(a, "--rom"))         rom_path = v;
         else if (!strcmp(a, "--charset"))     cs_path = v;
@@ -333,6 +336,8 @@ int main(int argc, char **argv)
         return 1;
     mt_init(&h.mt, rom, cs, ram);
     h.mt.kbd_absent = no_keyboard;
+    if (tanram)
+        mt_enable_tanram(&h.mt);
     if (colour_vdu)
         mt_enable_colour_vdu(&h.mt);
     if (sound) {

@@ -15,6 +15,7 @@
  *   $BFE0-$BFEF  VIA 6522 n° 2
  *   $C000-$F7FF  ROM de TANEX (BASIC, Toolkit, XBUG : 14 Ko)
  *
+ * Avec TANRAM (mt_enable_tanram, MAME tanram.cpp) : RAM $2000-$BBFF (40 Ko), indépendante de TANEX.
  * Avec la carte son Bulldog (mt_enable_sound, voir bulldog.h) : $BC00-$BC03, deux AY-3-8910.
  * Avec TANDOS (mt_enable_tandos, voir tandos.h) : $A800-$BBFF (ROM, RAM ; inhibe la RAM système), $BF90-$BF9F.
  */
@@ -53,6 +54,7 @@ typedef struct {
     uint8_t  charset[MT_CHARSET_SIZE];
     uint8_t  chunky_cell[MT_VRAM_SIZE]; /* mode chunky mémorisé à l'écriture de chaque cellule */
     uint32_t ram_size;
+    bool     tanram;                /* carte TANRAM : RAM $2000-$BBFF */
     bool     chunky;                /* mode chunky courant */
     uint8_t  kbd_ascii;
     bool     kbd_absent;            /* pas de clavier : $BFF3 lit $7F (connecteur vide de MAME) */
@@ -83,6 +85,8 @@ void    mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint3
 void    mt_reset(mt_machine *m);
 /* Ajoute TANEX : ROM de 14 Ko pour $C000-$F7FF, RAM jusqu'à $1FFF, deux VIA, ACIA. */
 void    mt_enable_tanex(mt_machine *m, const uint8_t *rom);
+/* Ajoute TANRAM : 40 Ko de RAM en $2000-$BBFF (MAME tanram.cpp). */
+void    mt_enable_tanram(mt_machine *m);
 /* Ajoute la carte son Bulldog ; on_sample reçoit sample_rate_q8 / 256 échantillons par seconde. */
 /* Ajoute la Colour VDU (Mousepacket) : $A000-$A7FF, prioritaire sur la RAM système. */
 void    mt_enable_colour_vdu(mt_machine *m);

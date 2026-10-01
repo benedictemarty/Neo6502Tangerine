@@ -72,6 +72,13 @@ import sys; d=open('$TMP/v.ppm','rb').read()[15:]
 row=[d[(y*768+x)*3:(y*768+x)*3+3] for y in range(460,480) for x in range(0,120)]
 sys.exit(0 if any(p==bytes([255,255,255]) for p in row) else 1)\""
     check "Colour VDU : largeur de ligne 64 en \$A640" bash -c "[ \$(od -An -tu1 -j \$((0xA640)) -N1 '$TMP/v.bin') -eq 64 ]"
+    BLIBBLE="$ROOT/references/microtan65/programs/blibble.m65"
+    if [ -f "$BLIBBLE" ]; then
+        check "M65 long (blibble, convention de geo255) refusé sans TANRAM" bash -c "'$HOST' --tanex '$TANEX' --load '$BLIBBLE' --cycles 10 2>&1 | grep -q 'demande 45056 octets'"
+        "$HOST" --tanex "$TANEX" --tanram --load "$BLIBBLE" --cycles 1 --trace "$TMP/bl.tr" --dump-ram "$TMP/bl.bin"
+        check "M65 long chargé avec TANRAM : PC \$FE03 (attente clavier de TANBUG)" bash -c "head -1 '$TMP/bl.tr' | grep -q '^FE03 A=00 X=0D Y=09 S=FC'"
+        check "M65 long : RAM jusqu'à \$AFFF identique au fichier (au premier cycle)" cmp -s <(head -c 45056 "$TMP/bl.bin") <(tail -c +5 "$BLIBBLE" | head -c 45056)
+    fi
     # Cassette (XBUG de TANEX) : D écrit un fichier sur PB7, F le relit par CB2.
     "$HOST" --tanex "$TANEX" --cycles 22000000 --type-at '1500000:M400\n12\n' --type-at '1700000:M401\n34\n' \
         --type-at '1900000:M405\nA5\n' --type-at '2100000:M40F\nEE\n' --type-at '3000000:D400,40F,TEST\n' \
