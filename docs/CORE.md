@@ -85,6 +85,10 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
   `.img` brute simple face (secteurs de 256 octets numérotés depuis 1). Les deux unités d'un lecteur forment un
   disque MFM_DISK virtuel double face de 85 pistes (course de la tête), pistes synthétisées à la lecture
   (CRC compris) et rangées dans l'image à l'écriture ; unité absente : lecteur non prêt (« No drive ? »).
+- Images **en flux** (`td_insert` : lecture et écriture à position, signature d'`oric_dsk` / `neo_storage`) :
+  une piste lue d'un bloc (2 560 octets) ; à l'écriture, seuls les secteurs modifiés sont réécrits (copie de
+  la dernière piste lue). `td_insert_mem` : image en mémoire. `src/disks.c` : images ouvertes par
+  `neo_storage` (clé USB ou `net:/…`), configuration `MICROTAN.CFG`.
 - Géométrie d'après la taille comme geo255 (10 secteurs, sinon 9 ; 35 à 80 pistes) ou imposée
   (`td_insert(..., sectors, ...)`) : 80 × 9 (184 320 octets) se lirait 72 × 10.
 - FORMAT de TANDOS 65 v1.0 écrit des pistes **FM** de **9** secteurs (pas d'octets A1) et **81** pistes (0 à

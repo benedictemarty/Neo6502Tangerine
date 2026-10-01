@@ -30,6 +30,14 @@ for repo in paulscottrobson/neo6502-firmware perparsek/uk101-neo6502; do
     fi
 done
 
+# Serveur TNFS de référence (spectranet, tnfsd, MIT) : essais du volume réseau net: de mt_host.
+if [ ! -d "$REF/spectranet/.git" ]; then
+    git clone --depth 1 https://github.com/FujiNetWIFI/spectranet.git "$REF/spectranet"
+else
+    git -C "$REF/spectranet" pull --ff-only
+fi
+make -s -C "$REF/spectranet/tnfs/tnfsd" OS=LINUX >/dev/null
+
 # Site de Geoff MacDonald (geoff.org.uk/microtan) : ancien émulateur Windows v1.1 (ROMs, jeux .m65,
 # ReadMe des formats), packs de jeux, manuels TANDOS et utilisateur. Non versionné.
 GEOFF="$REF/geoff-site"

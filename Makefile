@@ -8,16 +8,19 @@ PICO_SDK_PATH ?= $(HOME)/pico-sdk
 PICO_BUILD = $(BUILD)/pico
 # Briques du socle Neo6502 (reload-emulator) à une étiquette épinglée (ADR 0004) : scripts/fetch_socle.sh.
 SOCLE = $(BUILD)/socle
-SOCLE_TAG ?= socle-2026-10-01-4
+SOCLE_TAG ?= socle-2026-10-01-14
 CORE_SRC = src/microtan.c src/via6522.c src/bulldog.c src/mpvdu.c src/teletext.c src/tandos.c
 CORE_DEP = $(CORE_SRC) src/microtan.h src/via6522.h src/bulldog.h src/mpvdu.h src/teletext.h src/tandos.h $(SOCLE)/SOCLE
 CORE_INC = -I$(SOCLE)/src/chips -I$(SOCLE)/src/systems -I$(SOCLE)/src
+# Menu OSD et disquettes par neo_storage (socle : osd.h, neo_storage.h)
+MENU_SRC = src/disks.c src/mt_menu.c
+MENU_DEP = $(MENU_SRC) src/disks.h src/mt_menu.h
 # Second SDK (1.5.1, celui de reload-emulator et des autres projets Neo6502) : compatibilité du correctif PicoDVI.
 PICO_SDK15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/pico-sdk
 PICO_TINYUSB15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/tinyusb
 BUILD   := build
 
-.PHONY: all references roms socle test-core1 firmware-vdu test-teletext host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
+.PHONY: test-menu tnfsd all references roms socle test-core1 firmware-vdu test-teletext host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
 
 all: test
 
@@ -36,11 +39,24 @@ $(BUILD)/test_core: tests/test_core.c $(CORE_DEP) src/snapshot.c src/snapshot.h
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_core.c $(CORE_SRC) src/snapshot.c
 
-$(BUILD)/mt_host: host/mt_host.c $(CORE_DEP) src/snapshot.c src/snapshot.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
+$(BUILD)/mt_host: host/mt_host.c $(CORE_DEP) $(MENU_DEP) src/snapshot.c src/snapshot.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(CORE_INC) -I$(PHOSPHONEO)/include -o $@ host/mt_host.c $(CORE_SRC) src/snapshot.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
+	$(CC) $(CFLAGS) $(CORE_INC) -I$(SOCLE) -I$(PHOSPHONEO)/include -o $@ host/mt_host.c $(CORE_SRC) $(MENU_SRC) src/snapshot.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
 
 host: $(BUILD)/mt_host
+
+# tnfsd de référence (references/spectranet) recompilé sur un port privé : le port 16384 est fixé dans
+# config.h, et une autre session (reload-emulator) peut y faire tourner son propre serveur.
+TNFSD_SRC = references/spectranet/tnfs/tnfsd
+TNFS_TEST_PORT = 16485
+tnfsd: $(BUILD)/tnfsd/bin/tnfsd
+$(BUILD)/tnfsd/bin/tnfsd:
+	@[ -d $(TNFSD_SRC) ] || { echo "tnfsd : $(TNFSD_SRC) absent (make references)"; exit 1; }
+	rm -rf $(BUILD)/tnfsd && mkdir -p $(BUILD) && cp -r $(TNFSD_SRC) $(BUILD)/tnfsd
+	rm -f $(BUILD)/tnfsd/bin/* $(BUILD)/tnfsd/*.o
+	sed -i 's/^#define TNFSD_PORT\t16384/#define TNFSD_PORT\t$(TNFS_TEST_PORT)/' $(BUILD)/tnfsd/config.h
+	grep -q "TNFSD_PORT.$(TNFS_TEST_PORT)" $(BUILD)/tnfsd/config.h
+	$(MAKE) -s -C $(BUILD)/tnfsd OS=LINUX >/dev/null 2>&1
 
 $(BUILD)/test_via: tests/test_via.c src/via6522.c src/via6522.h
 	@mkdir -p $(BUILD)
@@ -55,6 +71,13 @@ $(BUILD)/test_teletext: tests/test_teletext.c src/teletext.c src/teletext.h src/
 
 test-teletext: $(BUILD)/test_teletext
 	./$(BUILD)/test_teletext
+
+$(BUILD)/test_menu: tests/test_menu.c $(MENU_DEP) $(CORE_DEP)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_menu.c $(MENU_SRC) src/tandos.c
+
+test-menu: $(BUILD)/test_menu
+	./$(BUILD)/test_menu
 
 $(BUILD)/test_hid_keys: tests/test_hid_keys.c src/hid_keys.c src/hid_keys.h
 	@mkdir -p $(BUILD)
@@ -118,13 +141,13 @@ test-roms:
 test-core: $(BUILD)/test_core
 	./$(BUILD)/test_core
 
-test-host: $(BUILD)/mt_host
+test-host: $(BUILD)/mt_host $(BUILD)/tnfsd/bin/tnfsd
 	./tests/test_host.sh
 
 test-golden: $(BUILD)/mt_host
 	./tests/test_golden_mame.sh
 
-test: test-roms test-core test-teletext test-via test-hid test-scale test-host test-golden test-cosim test-core1 firmware-sdk15
+test: test-roms test-core test-teletext test-menu test-via test-hid test-scale test-host test-golden test-cosim test-core1 firmware-sdk15
 
 clean:
 	rm -rf $(BUILD)

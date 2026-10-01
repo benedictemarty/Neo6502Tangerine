@@ -31,20 +31,28 @@
 #define TD_HLD_CYCLES (15u * 150000u)     /* 15 tours d'index à 300 tr/min (200 ms), à 750 kHz */
 
 typedef struct {
-    uint8_t  *data;             /* image .img en mémoire */
+    bool      present;
+    oric_dsk_read_t  read;      /* accès en flux à l'image .img (signature d'oric_dsk / neo_storage) */
+    oric_dsk_write_t write;     /* NULL : protégée en écriture */
+    void     *ctx;
+    uint8_t  *mem;              /* image en mémoire (td_insert_mem) */
+    bool      failed;           /* une lecture ou une écriture a échoué */
     uint32_t  size;
     int       tracks, spt;
     bool      write_protected;
     bool      modified;
 } td_image;
 
+struct tandos;
+
 typedef struct {
+    struct tandos *card;
     td_image  side[2];          /* unités 2d et 2d+1 */
     int       tracks;           /* pistes du disque virtuel : toute la course de la tête (WD1793_MAX_HEAD_POS + 1) */
     bool      open;             /* disque virtuel présenté au WD1793 */
 } td_drive;
 
-typedef struct {
+typedef struct tandos {
     uint8_t   rom[TD_ROM_SIZE];
     uint8_t   ram[0x400];
     uint8_t   control;
@@ -54,6 +62,10 @@ typedef struct {
     bool      hld;              /* sortie HLD du WD1793 (tête chargée), lue en $BF94 bit 6 */
     uint8_t   last_cmd;         /* dernière commande du WD1793 */
     uint32_t  hld_idle;         /* cycles sans commande : la tête se décharge après 15 tours */
+    /* Données de la dernière piste lue : seuls les secteurs modifiés sont réécrits (clé USB, réseau). */
+    const td_image *shadow_img;
+    int       shadow_track;
+    uint8_t   shadow[10 * 256];
 } tandos;
 
 void    td_init(tandos *t, const uint8_t *rom);
@@ -67,8 +79,11 @@ bool    td_irq(const tandos *t);
 
 /* Insère une image .img brute (35 à 80 pistes de `sectors` secteurs de 256 octets numérotés depuis 1 ;
  * sectors = 0 : 10, sinon 9, d'après la taille) ; false si la taille ne correspond à aucune géométrie.
- * L'image est lue et écrite en place. FORMAT de TANDOS 65 v1.0 écrit 9 secteurs FM par piste. */
-bool    td_insert(tandos *t, int unit, uint8_t *data, uint32_t size, int sectors, bool write_protected);
+ * Lue et écrite en flux, secteur par secteur (td_insert_mem : en mémoire, en place). FORMAT de TANDOS 65 v1.0 écrit 9 secteurs FM par piste. */
+bool    td_insert(tandos *t, int unit, uint32_t size, int sectors, oric_dsk_read_t read, oric_dsk_write_t write, void *ctx);
+bool    td_insert_mem(tandos *t, int unit, uint8_t *data, uint32_t size, int sectors, bool write_protected);
+/* Géométrie d'une image de `size` octets (0 : aucune) ; sectors = 0 : d'après la taille. */
+int     td_geometry(uint32_t size, int sectors);
 void    td_eject(tandos *t, int unit);
 td_image *td_unit(tandos *t, int unit);
 

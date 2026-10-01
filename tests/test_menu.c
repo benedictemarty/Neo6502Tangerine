@@ -1,0 +1,233 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+/* Tests du menu OSD (src/mt_menu.c) et des disquettes par neo_storage (src/disks.c), volumes en mémoire. */
+#define NEO_STORAGE_IMPL
+#include "devices/neo_storage.h"
+#include "../src/mt_menu.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int failures, passes;
+
+#define CHECK(cond) do { \
+    if (cond) passes++; \
+    else { failures++; printf("FAIL  %s:%d  %s\n", __FILE__, __LINE__, #cond); } \
+} while (0)
+
+static uint8_t img_a[80 * 10 * 256], img_b[40 * 10 * 256], img_c[80 * 9 * 256], cfg[512];
+static neo_mem_file_t usb_files[] = {
+    { "zorro.img", img_b, sizeof img_b, sizeof img_b },
+    { "MAITRE.IMG", img_a, sizeof img_a, sizeof img_a },
+    { "notes.txt", cfg, 5, 0 },
+    { "neuve.img", img_c, sizeof img_c, sizeof img_c },
+    { "MICROTAN.CFG", cfg, 0, sizeof cfg },
+};
+static neo_mem_volume_t usb = { usb_files, 5 };
+static uint8_t net_img[35 * 10 * 256];
+static neo_mem_file_t net_files[] = { { "JEUX.IMG", net_img, sizeof net_img, 0 } };   /* lecture seule */
+static neo_mem_volume_t net = { net_files, 1 };
+
+static tandos td;
+static dk_set dk;
+static mt_menu mm;
+static osd_surface_t surf;
+static char text[OSD_ROWS * (OSD_COLS + 1) + 1];
+
+static const char *draw(void)
+{
+    mm_draw(&mm, &surf);
+    mm_surface_text(&surf, text);
+    return text;
+}
+
+static void setup(bool with_net)
+{
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_mem_ops, &usb);
+    neo_storage_set(NEO_VOL_NET, "Réseau", with_net ? &neo_storage_mem_ops : NULL, &net);
+    td_init(&td, NULL);
+    dk_init(&dk, &td);
+    mm_init(&mm);
+    mm.disks = &dk;
+    mm.games[0] = "INVADERS";
+    mm.games[1] = "ASTEROIDS";
+    mm.ngames = 2;
+    mm.net_label = "192.168.1.10";
+    mm_open(&mm);
+}
+
+static void test_disks(void)
+{
+    setup(true);
+    CHECK(dk_insert(&dk, 0, "MAITRE.IMG", false, 0));
+    CHECK(td.drv[0].side[0].present && td.drv[0].side[0].tracks == 80 && td.drv[0].side[0].write);
+    CHECK(!strcmp(dk_name(&dk, 0), "MAITRE.IMG"));
+    CHECK(dk_insert(&dk, 3, "net:/JEUX.IMG", false, 0));         /* fichier non inscriptible : lecture seule */
+    CHECK(dk.unit[3].forced_ro && !td.drv[1].side[1].write && td.drv[1].side[1].tracks == 35);
+    CHECK(!strcmp(dk_name(&dk, 3), "JEUX.IMG"));
+    CHECK(dk_insert(&dk, 1, "neuve.img", true, 9));
+    CHECK(td.drv[0].side[1].spt == 9 && td.drv[0].side[1].tracks == 80 && !td.drv[0].side[1].write);
+    CHECK(!dk_insert(&dk, 2, "notes.txt", false, 0));             /* géométrie inconnue */
+    CHECK(!dk.unit[2].path[0] && !td.drv[1].side[0].present);
+    CHECK(!dk_insert(&dk, 2, "absent.img", false, 0));
+    dk_eject(&dk, 0);
+    CHECK(!dk.unit[0].path[0] && !td.drv[0].side[0].present && td.drv[0].side[1].present);
+    dk_eject_all(&dk);
+    CHECK(!td.drv[0].side[1].present && !td.drv[1].side[1].present);
+}
+
+static void test_config(void)
+{
+    setup(false);
+    char v[64];
+    const char *t = "# commentaire\n  unite0=MAITRE.IMG\nlecture0=1\nreseau=10.0.0.2:16384 \nunite3=net:/JEUX.IMG\n"
+                    "secteurs1=9\nunite1=neuve.img\nautre=garde\n";
+    CHECK(dk_config_value(t, "reseau", v, sizeof v) && !strcmp(v, "10.0.0.2:16384"));
+    CHECK(!dk_config_value(t, "wifi", v, sizeof v));
+    dk_config_parse(&dk, t);
+    CHECK(!strcmp(dk.unit[0].path, "MAITRE.IMG") && dk.unit[0].ro && !strcmp(dk.net, "10.0.0.2:16384"));
+    CHECK(dk.unit[1].spt == 9 && !dk.unit[2].path[0]);
+    dk_config_apply(&dk);                                        /* pas de réseau : unité 3 en attente */
+    CHECK(td.drv[0].side[0].present && !td.drv[0].side[0].write && td.drv[0].side[1].spt == 9);
+    CHECK(dk.unit[3].pending && !td.drv[1].side[1].present && !strcmp(dk.unit[3].path, "net:/JEUX.IMG"));
+    neo_storage_set(NEO_VOL_NET, "Réseau", &neo_storage_mem_ops, &net);
+    CHECK(dk_retry_pending(&dk) == 1 && !dk.unit[3].pending && td.drv[1].side[1].present);
+    char out[512];
+    dk_eject(&dk, 1);
+    int n = dk_config_format(&dk, t, out, sizeof out);
+    CHECK(n > 0 && strstr(out, "# commentaire\n") && strstr(out, "autre=garde\n") && strstr(out, "reseau=10.0.0.2:16384"));
+    CHECK(strstr(out, "unite0=MAITRE.IMG\nlecture0=1\n") && strstr(out, "unite3=net:/JEUX.IMG\n"));
+    CHECK(!strstr(out, "unite1=") && !strstr(out, "secteurs1="));
+    CHECK(dk_config_format(&dk, t, out, 20) < 0);                /* tampon trop petit */
+    n = dk_config_format(&dk, "", out, sizeof out);
+    CHECK(n > 0 && out[0] == '#' && strstr(out, "unite0=MAITRE.IMG"));
+    CHECK(neo_file_save(NEO_VOL_USB, DK_CONFIG, (const uint8_t *)out, (uint32_t)n));
+    dk_set again;
+    dk_init(&again, NULL);
+    uint32_t got;
+    char back[512] = { 0 };
+    CHECK(neo_file_load(NEO_VOL_USB, DK_CONFIG, (uint8_t *)back, sizeof back - 1, &got, false) && got == (uint32_t)n);
+    dk_config_parse(&again, back);
+    CHECK(!strcmp(again.unit[0].path, "MAITRE.IMG") && again.unit[0].ro && !strcmp(again.unit[3].path, "net:/JEUX.IMG"));
+}
+
+static void test_menu_main(void)
+{
+    setup(true);
+    dk_insert(&dk, 0, "MAITRE.IMG", true, 0);
+    const char *t = draw();
+    CHECK(strstr(t, "Disquettes TANDOS") != NULL);
+    CHECK(strstr(t, "0:") && strstr(t, "lecteur 0 face 0") && strstr(t, "MAITRE.IMG") && strstr(t, "lecture seule"));
+    CHECK(strstr(t, "7:") && strstr(t, "lecteur 3 face 1") && strstr(t, "(vide)"));
+    CHECK(strstr(t, "Jeux int") && strstr(t, "(2)") && strstr(t, "Reprendre"));
+    CHECK(strstr(t, "pas de cl") || strstr(t, "cle USB pr") || strstr(t, "USB"));
+    CHECK(mm_key(&mm, MM_KEY_ESC).type == MM_ACT_RESUME);
+    mm_action a = mm_key(&mm, MM_KEY_DEL);
+    CHECK(a.type == MM_ACT_EJECT && a.unit == 0);
+    mm_key(&mm, '5');
+    CHECK(mm.cursor == 5);
+    a = mm_key(&mm, 'l');
+    CHECK(a.type == MM_ACT_RO && a.unit == 5);
+    CHECK(mm_key(&mm, 'G').type == MM_ACT_GEOMETRY);
+    mm_key(&mm, MM_KEY_UP);
+    CHECK(mm.cursor == 4);
+    mm_key(&mm, MM_KEY_HOME);
+    mm_key(&mm, MM_KEY_UP);                                      /* bouclage : dernière entrée */
+    CHECK(mm.cursor == 11);
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESUME);
+    mm_key(&mm, MM_KEY_UP);
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESET);
+    mm_key(&mm, MM_KEY_UP);
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESCAN);
+    mm_key(&mm, MM_KEY_UP);
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_NONE && mm.page == MM_PAGE_GAMES);
+    t = draw();
+    CHECK(strstr(t, "INVADERS") && strstr(t, "ASTEROIDS"));
+    mm_key(&mm, MM_KEY_DOWN);
+    a = mm_key(&mm, MM_KEY_ENTER);
+    CHECK(a.type == MM_ACT_GAME && a.game == 1);
+    mm_key(&mm, MM_KEY_ESC);
+    CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 8);
+
+    /* Sans TANDOS : pas d'unités */
+    mm.disks = NULL;
+    mm_open(&mm);
+    t = draw();
+    CHECK(!strstr(t, "Disquettes TANDOS") && strstr(t, "Jeux int"));
+}
+
+static void test_menu_browse(void)
+{
+    setup(true);
+    dk_insert(&dk, 0, "MAITRE.IMG", false, 0);
+    mm_action a = mm_key(&mm, MM_KEY_ENTER);                     /* unité 0 : sélecteur */
+    CHECK(a.type == MM_ACT_NONE && mm.page == MM_PAGE_BROWSE && mm.target == 0);
+    CHECK(mm.usb && mm.net && mm.nfiles == 4);                   /* 3 images de la clé (txt, CFG exclus) + réseau */
+    CHECK(!strcmp(mm.files[0].name, "MAITRE.IMG") && !strcmp(mm.files[1].name, "neuve.img") &&
+          !strcmp(mm.files[2].name, "zorro.img") && !strcmp(mm.files[3].name, "net:/JEUX.IMG"));
+    CHECK(mm.cursor == 1);                                       /* sur l'image en place */
+    const char *t = draw();
+    CHECK(strstr(t, "(aucune : ") && strstr(t, "zorro.img") && strstr(t, "JEUX.IMG") && strstr(t, "200 Ko"));
+    CHECK(strstr(t, "seau : net: sur 192.168.1.10"));
+    mm_key(&mm, 'z');
+    CHECK(mm.cursor == 3);
+    mm_key(&mm, 'J');
+    CHECK(mm.cursor == 4);
+    a = mm_key(&mm, MM_KEY_ENTER);
+    CHECK(a.type == MM_ACT_INSERT && a.unit == 0 && !strcmp(mm.files[a.file].name, "net:/JEUX.IMG"));
+    CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 0);
+    mm_key(&mm, '2');
+    mm_key(&mm, MM_KEY_ENTER);
+    CHECK(mm.page == MM_PAGE_BROWSE && mm.target == 2 && mm.cursor == 0);
+    a = mm_key(&mm, MM_KEY_ENTER);
+    CHECK(a.type == MM_ACT_EJECT && a.unit == 2);
+    mm_key(&mm, MM_KEY_ENTER);
+    mm_key(&mm, MM_KEY_ESC);
+    CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 2);
+
+    setup(false);                                                /* réseau absent */
+    mm_key(&mm, MM_KEY_ENTER);
+    CHECK(mm.nfiles == 3 && !mm.net);
+    t = draw();
+    CHECK(strstr(t, "seau : absent (192.168.1.10)") != NULL);
+    neo_storage_set(NEO_VOL_USB, "Clé USB", NULL, NULL);
+    neo_storage_set(NEO_VOL_NET, "Réseau", NULL, NULL);
+    mm_key(&mm, MM_KEY_ESC);
+    mm_key(&mm, MM_KEY_ENTER);
+    CHECK(mm.nfiles == 0 && mm.error && strstr(mm.message, "aucune image"));
+}
+
+static void test_menu_many_files(void)
+{
+    static neo_mem_file_t many[40];
+    static char names[40][16];
+    for (int i = 0; i < 40; i++) {
+        snprintf(names[i], sizeof names[i], "D%02d.IMG", 39 - i);
+        many[i] = (neo_mem_file_t){ names[i], img_b, sizeof img_b, 0 };
+    }
+    static neo_mem_volume_t vol = { many, 40 };
+    setup(false);
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_mem_ops, &vol);
+    mm_key(&mm, MM_KEY_ENTER);
+    CHECK(mm.nfiles == 40 && !strcmp(mm.files[0].name, "D00.IMG") && !strcmp(mm.files[39].name, "D39.IMG"));
+    mm_key(&mm, MM_KEY_END);
+    CHECK(mm.cursor == 40 && mm.scroll == 40 - MM_VISIBLE + 1);
+    const char *t = draw();
+    CHECK(strstr(t, "D39.IMG") && !strstr(t, "D00.IMG") && strstr(t, "/ 41"));
+    mm_key(&mm, MM_KEY_PGUP);
+    CHECK(mm.cursor == 40 - MM_VISIBLE);
+    mm_key(&mm, MM_KEY_DOWN);
+    mm_key(&mm, MM_KEY_HOME);
+    CHECK(mm.cursor == 0 && mm.scroll == 0);
+}
+
+int main(void)
+{
+    test_disks();
+    test_config();
+    test_menu_main();
+    test_menu_browse();
+    test_menu_many_files();
+    printf("---- menu : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
+    return failures ? EXIT_FAILURE : EXIT_SUCCESS;
+}

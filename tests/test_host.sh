@@ -76,31 +76,54 @@ sys.exit(0 if any(p==bytes([255,255,255]) for p in row) else 1)\""
     if [ -f "$ROOT/roms/tandos.rom" ] && [ -f "$MASTER" ]; then
         V3B=(--rom "$ROOT/roms/mt65/tanbug3b.k3" --tanex "$TANEX" --colour-vdu --tandos "$ROOT/roms/tandos.rom")
         cp "$MASTER" "$TMP/d.img"
-        "$HOST" "${V3B[@]}" --disk "0:$TMP/d.img" --cycles 8000000 --type-at '2000000:DIR\n' --vdu-text "$TMP/dir.txt"
+        "$HOST" "${V3B[@]}" --disk-ro "0:$TMP/d.img" --cycles 8000000 --type-at '2000000:DIR\n' --vdu-text "$TMP/dir.txt"
         check "TANDOS : TANBUG V3B voit la carte (invite 0>)" grep -q "^0>" "$TMP/dir.txt"
         check "TANDOS : DIR lit le catalogue de la disquette maître" grep -q "^0:V1DRV0 *Directory  Page  1" "$TMP/dir.txt"
         check "TANDOS : DIR liste SYS, DIR ... MTEST (16 fichiers)" bash -c "grep -q '^SYS   .      3P DIR   .      3P' '$TMP/dir.txt' && grep -q 'DSKCHK.      3  MTEST .      2' '$TMP/dir.txt'"
         check "TANDOS : DIR compte 51 pages utilisées sur 797" grep -q "51 used, 746 free out of  797" "$TMP/dir.txt"
         check "TANDOS : image intacte sans écriture" cmp -s "$MASTER" "$TMP/d.img"
-        "$HOST" "${V3B[@]}" --disk "0:$TMP/d.img" --cycles 9000000 --type-at '2000000:REN MTEST2<MTEST\n' 2>"$TMP/ren.err"
-        check "TANDOS : REN sans --save-disks laisse l'image et prévient" bash -c "cmp -s '$MASTER' '$TMP/d.img' && grep -q 'unité 0 modifiée, non réécrite' '$TMP/ren.err'"
-        "$HOST" "${V3B[@]}" --disk "0:$TMP/d.img" --cycles 9000000 --type-at '2000000:REN MTEST2<MTEST\n' --save-disks
-        check "TANDOS : REN écrit l'image (un seul octet change)" test "$(cmp -l "$MASTER" "$TMP/d.img" | wc -l)" -eq 1
-        "$HOST" "${V3B[@]}" --disk "0:$TMP/d.img" --cycles 8000000 --type-at '2000000:DIR\n' --vdu-text "$TMP/dir2.txt"
+        "$HOST" "${V3B[@]}" --disk-ro "0:$TMP/d.img" --cycles 9000000 --type-at '2000000:REN MTEST2<MTEST\n' --vdu-text "$TMP/ro.txt"
+        check "TANDOS : REN sur --disk-ro : « RO Disc ? », image intacte" bash -c "cmp -s '$MASTER' '$TMP/d.img' && grep -q '^RO Disc ?' '$TMP/ro.txt'"
+        "$HOST" "${V3B[@]}" --disk "0:$TMP/d.img" --cycles 9000000 --type-at '2000000:REN MTEST2<MTEST\n'
+        check "TANDOS : REN écrit aussitôt dans l'image (un seul octet change)" test "$(cmp -l "$MASTER" "$TMP/d.img" | wc -l)" -eq 1
+        "$HOST" "${V3B[@]}" --disk-ro "0:$TMP/d.img" --cycles 8000000 --type-at '2000000:DIR\n' --vdu-text "$TMP/dir2.txt"
         check "TANDOS : le nouveau nom est relu depuis l'image" grep -q "DSKCHK.      3  MTEST2.      2" "$TMP/dir2.txt"
         "$HOST" "${V3B[@]}" --cycles 4000000 --type-at '2000000:DIR\n' --vdu-text "$TMP/nodisk.txt"
         check "TANDOS : DIR sans disquette : « No drive ? » puis invite" bash -c "grep -q '^No drive ?' '$TMP/nodisk.txt' && grep -q '^0>' '$TMP/nodisk.txt'"
         head -c 184320 /dev/zero | tr '\0' '\377' > "$TMP/f9.img"
         cp "$MASTER" "$TMP/m0.img"
-        "$HOST" "${V3B[@]}" --disk "0:$TMP/m0.img" --disk "1/9:$TMP/f9.img" --cycles 150000000 --save-disks \
+        "$HOST" "${V3B[@]}" --disk "0:$TMP/m0.img" --disk "1/9:$TMP/f9.img" --cycles 150000000 \
             --type-at '2000000:FORMAT 1:\n' --type-at '8000000:\n' \
             --type-at '70000000:INIT 1:\n' --type-at '76000000:\n' --type-at '80000000:NEUF\n' \
-            --type-at '140000000:DIR 1:\n' --vdu-text "$TMP/fmt.txt" 2>/dev/null
+            --type-at '140000000:DIR 1:\n' --vdu-text "$TMP/fmt.txt"
         check "TANDOS : FORMAT 1: (unité 1 = face 1 du lecteur 0, pistes FM)" grep -q "^FORMAT COMPLETE" "$TMP/fmt.txt"
         check "TANDOS : INIT 1: après FORMAT dans la même session" grep -q "^DISC INITIALISATION COMPLETE" "$TMP/fmt.txt"
         check "TANDOS : DIR 1: de la disquette neuve (9 secteurs x 80 pistes)" bash -c "grep -q '^1:NEUF *Directory' '$TMP/fmt.txt' && grep -q '0 used, 718 free out of  718' '$TMP/fmt.txt'"
         check "TANDOS : unité 0 inchangée par FORMAT/INIT de l'unité 1" cmp -s "$MASTER" "$TMP/m0.img"
+        # DIR est un utilitaire chargé depuis la disquette système (unité 0)
+        "$HOST" "${V3B[@]}" --disk-ro "0:$MASTER" --disk-ro "1/9:$TMP/f9.img" --cycles 8000000 --type-at '2000000:DIR 1:\n' --vdu-text "$TMP/neuf.txt"
+        check "TANDOS : disquette neuve relue depuis son fichier" grep -q "^1:NEUF *Directory" "$TMP/neuf.txt"
         check "TANDOS : image de taille inconnue refusée" bash -c "head -c 1000 '$MASTER' > '$TMP/bad.img'; ! '$HOST' --disk '0:$TMP/bad.img' --cycles 10"
+        check "TANDOS : fichier absent refusé" bash -c "! '$HOST' --disk '0:$TMP/absent.img' --cycles 10"
+        # Volume réseau net: (TNFS) : tnfsd de référence sur un port privé (make tnfsd).
+        TNFSD="$ROOT/build/tnfsd/bin/tnfsd"
+        if [ -x "$TNFSD" ] && ! ss -lun 2>/dev/null | grep -q ':16485 '; then
+            mkdir -p "$TMP/tnfs"
+            cp "$MASTER" "$TMP/tnfs/MAITRE.IMG"
+            "$TNFSD" "$TMP/tnfs" > "$TMP/tnfsd.log" 2>&1 &
+            TNFSD_PID=$!
+            sleep 0.3
+            "$HOST" "${V3B[@]}" --net 127.0.0.1:16485 --disk "0:net:/MAITRE.IMG" --cycles 9000000 \
+                --type-at '2000000:REN MTEST3<MTEST\n' 2>"$TMP/net.err"
+            "$HOST" "${V3B[@]}" --net 127.0.0.1:16485 --disk-ro "0:net:/MAITRE.IMG" --cycles 8000000 \
+                --type-at '2000000:DIR\n' --vdu-text "$TMP/netdir.txt" 2>>"$TMP/net.err"
+            kill "$TNFSD_PID" 2>/dev/null; wait "$TNFSD_PID" 2>/dev/null
+            check "TANDOS net: : DIR d'une image du serveur TNFS" grep -q "^0:V1DRV0 *Directory" "$TMP/netdir.txt"
+            check "TANDOS net: : REN écrit sur le serveur (relu, un octet change)" bash -c "grep -q 'MTEST3.      2' '$TMP/netdir.txt' && [ \$(cmp -l '$MASTER' '$TMP/tnfs/MAITRE.IMG' | wc -l) -eq 1 ]"
+            check "TANDOS net: : serveur absent signalé" bash -c "! '$HOST' --net 127.0.0.1:16485 --cycles 10 2>/dev/null"
+        else
+            echo "SKIP  TANDOS net: (make tnfsd, ou port UDP 16485 occupé)"
+        fi
     else
         echo "SKIP  TANDOS (roms/tandos.rom ou disquette maître absente)"
     fi

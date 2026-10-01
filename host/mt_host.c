@@ -6,6 +6,8 @@
  * CPU : cœur 65C02 de Phosphoneo (validé SingleStepTests), un accès bus par cycle.
  * Machine : cœur portable src/microtan.c.
  */
+#define _POSIX_C_SOURCE 200809L   /* fileno, getaddrinfo, usleep (pilotes PC du socle) */
+#define _DEFAULT_SOURCE
 #include "cpu/cpu65c02.h"
 #include "../src/microtan.h"
 #include "../src/snapshot.h"
@@ -14,6 +16,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Fichiers comme sur la carte : volumes neo_storage du socle (0 : dossier du PC à la place de la clé USB,
+ * 1 : serveur TNFS, chemins « net:/… »). */
+#define NEO_STORAGE_IMPL
+#define NEO_TNFS_IMPL
+#include "devices/neo_storage.h"
+#include "devices/neo_tnfs.h"
+#include "platforms/pc/neo_storage_posix.h"
+#include "platforms/pc/neo_tnfs_udp.h"
+#include "../src/disks.h"
 
 #define KEY_INTERVAL 20000      /* cycles minimum entre deux touches (~27 ms à 750 kHz) */
 
@@ -173,26 +185,34 @@ static int write_vdu_text(const char *path)
     return fclose(f);
 }
 
-/* Disquettes TANDOS : images .img chargées en mémoire, réécrites à la fin avec --save-disks si modifiées. */
-static uint8_t *disk_data[TD_UNITS];
-static const char *disk_path[TD_UNITS];
+/* Disquettes TANDOS : images .img ouvertes par neo_storage (src/disks.c, comme sur la carte), lues et
+ * écrites en flux (écritures immédiates) ; --disk-ro : lecture seule. */
+static dk_set disks;
 static int disk_spt[TD_UNITS];
+static bool disk_ro[TD_UNITS];
 
-static int load_disk(int drive, const char *path)
+static int load_disk(int unit, const char *path)
 {
-    FILE *f = fopen(path, "rb");
-    if (!f) { fprintf(stderr, "mt_host: impossible de lire %s\n", path); return -1; }
-    fseek(f, 0, SEEK_END);
-    long n = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    disk_data[drive] = malloc((size_t)n > 0 ? (size_t)n : 1);
-    if (!disk_data[drive] || fread(disk_data[drive], 1, (size_t)n, f) != (size_t)n) { fclose(f); return -1; }
-    fclose(f);
-    if (!td_insert(h.mt.disk, drive, disk_data[drive], (uint32_t)n, disk_spt[drive], false)) {
-        fprintf(stderr, "mt_host: %s : géométrie inconnue (%ld octets ; attendu 35 à 80 pistes de 9 ou 10 secteurs de 256)\n", path, n);
-        return -1;
-    }
-    disk_path[drive] = path;
+    if (dk_insert(&disks, unit, path, disk_ro[unit], disk_spt[unit])) return 0;
+    fprintf(stderr, "mt_host: %s : absent ou de géométrie inconnue (35 à 80 pistes de 9 ou 10 secteurs de 256)\n", path);
+    return -1;
+}
+
+static neo_tnfs_t tnfs;
+static neo_tnfs_udp_t tnfs_udp;
+
+static int mount_net(const char *server)
+{
+    char host[128];
+    uint16_t port = NEO_TNFS_PORT;
+    snprintf(host, sizeof host, "%s", server);
+    char *colon = strrchr(host, ':');
+    if (colon) { *colon = 0; port = (uint16_t)atoi(colon + 1); }
+    if (!neo_tnfs_udp_open(&tnfs_udp, host, port)) { fprintf(stderr, "mt_host: %s : adresse inconnue\n", server); return -1; }
+    neo_tnfs_init(&tnfs, neo_tnfs_udp_xfer, &tnfs_udp);
+    tnfs.sleep = neo_tnfs_udp_sleep;
+    if (!neo_tnfs_mount(&tnfs, "/", 0, 0)) { fprintf(stderr, "mt_host: serveur TNFS %s muet\n", server); return -1; }
+    neo_storage_set(NEO_VOL_NET, "Réseau", &neo_storage_tnfs_ops, &tnfs);
     return 0;
 }
 
@@ -211,7 +231,9 @@ static void usage(void)
         "  --tandos F         carte TANDOS avec la ROM F (4 Ko : DBASIC $A800, TANDOS $B000), WD1793 en $BF90\n"
         "  --disk U[/S]:F     disquette .img F dans l'unité TANDOS U (0-7 = lecteur x 2 + face), S = 9 ou 10\n"
         "                     secteurs par piste (défaut : d'après la taille) ; implique TANDOS\n"
-        "  --save-disks       réécrit à la fin les images de disquette modifiées\n"
+        "                     écritures immédiates dans F ; F = net:/NOM : fichier du serveur TNFS (--net)\n"
+        "  --disk-ro U[/S]:F  même chose, en lecture seule\n"
+        "  --net HÔTE[:PORT]  monte le serveur TNFS (UDP, port 16384 par défaut) en volume net:\n"
         "  --wav F            sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique --sound\n"
         "  --ay-log F         journal des écritures $BC00-$BC03 (cycle adresse valeur)\n"
         "  --load-boot F      instantané démarré comme sur la carte : reset puis amorce en $BF00\n"
@@ -230,7 +252,8 @@ int main(int argc, char **argv)
     const char *rom_path = "roms/mt65/tanbug_orig.k3", *cs_path = "roms/mt65/charset.rom";
     const char *text_out = NULL, *pgm_out = NULL, *trace_out = NULL, *dump_out = NULL, *vdu_out = NULL;
     const char *tanex_path = NULL, *load_path = NULL, *boot_path = NULL;
-    bool no_keyboard = false, sound = false, colour_vdu = false, save_disks = false;
+    bool no_keyboard = false, sound = false, colour_vdu = false;
+    const char *net_server = NULL;
     const char *tandos_path = NULL, *vdu_text_out = NULL, *disk_arg[TD_UNITS] = { 0 };
     const char *wav_path = NULL;
     const char *key_text[8];
@@ -244,7 +267,6 @@ int main(int argc, char **argv)
         if (!strcmp(a, "--no-keyboard")) { no_keyboard = true; continue; }
         if (!strcmp(a, "--sound")) { sound = true; continue; }
         if (!strcmp(a, "--colour-vdu")) { colour_vdu = true; continue; }
-        if (!strcmp(a, "--save-disks")) { save_disks = true; continue; }
         if (!v && strcmp(a, "--help") != 0) { usage(); return 2; }
         if      (!strcmp(a, "--rom"))         rom_path = v;
         else if (!strcmp(a, "--charset"))     cs_path = v;
@@ -260,13 +282,15 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--screenshot-vdu")) vdu_out = v;
         else if (!strcmp(a, "--vdu-text"))   vdu_text_out = v;
         else if (!strcmp(a, "--tandos"))     tandos_path = v;
-        else if (!strcmp(a, "--disk")) {
+        else if (!strcmp(a, "--net"))        net_server = v;
+        else if (!strcmp(a, "--disk") || !strcmp(a, "--disk-ro")) {
             int u = v[0] - '0', spt = 0;
             const char *f = v + 1;
             if (*f == '/') { spt = (int)strtol(f + 1, (char **)&f, 10); if (spt != 9 && spt != 10) { usage(); return 2; } }
             if (u < 0 || u > 7 || *f != ':') { usage(); return 2; }
             disk_arg[u] = f + 1;
             disk_spt[u] = spt;
+            disk_ro[u] = a[6] == '-';
         }
         else if (!strcmp(a, "--trace"))       trace_out = v;
         else if (!strcmp(a, "--dump-ram"))    dump_out = v;
@@ -301,6 +325,9 @@ int main(int argc, char **argv)
             return 1;
         mt_enable_tanex(&h.mt, trom);
     }
+    neo_storage_set(NEO_VOL_USB, "Dossier", &neo_storage_posix_ops, "");
+    if (net_server && mount_net(net_server))
+        return 1;
     bool any_disk = false;
     for (int d = 0; d < TD_UNITS; d++) any_disk |= disk_arg[d] != NULL;
     if (tandos_path || any_disk) {
@@ -309,6 +336,7 @@ int main(int argc, char **argv)
         if (load_file(tandos_path ? tandos_path : "roms/tandos.rom", drom, sizeof drom))
             return 1;
         mt_enable_tandos(&h.mt, &td, drom);
+        dk_init(&disks, &td);
         for (int d = 0; d < TD_UNITS; d++)
             if (disk_arg[d] && load_disk(d, disk_arg[d]))
                 return 1;
@@ -376,15 +404,14 @@ int main(int argc, char **argv)
         else if (write_vdu_text(vdu_text_out)) rc = 1;
     }
     if (h.mt.disk) {
-        wd1793_flush(&h.mt.disk->fdc);
-        for (int d = 0; d < TD_UNITS; d++) {
-            const td_image *im = td_unit(h.mt.disk, d);
-            if (!disk_path[d] || !im->modified) continue;
-            if (!save_disks) { fprintf(stderr, "mt_host: unité %d modifiée, non réécrite (--save-disks)\n", d); continue; }
-            FILE *f = fopen(disk_path[d], "wb");
-            if (!f || fwrite(disk_data[d], 1, im->size, f) != im->size) rc = 1;
-            if (f && fclose(f)) rc = 1;
-        }
+        if (!wd1793_flush(&h.mt.disk->fdc)) rc = 1;
+        for (int d = 0; d < TD_UNITS; d++)
+            if (dk_failed(&disks, d)) { fprintf(stderr, "mt_host: unité %d : erreur d'accès à l'image\n", d); rc = 1; }
+        dk_eject_all(&disks);
+    }
+    if (tnfs.mounted) {
+        neo_tnfs_umount(&tnfs);
+        neo_tnfs_udp_close(&tnfs_udp);
     }
     if (dump_out) {
         FILE *f = fopen(dump_out, "wb");

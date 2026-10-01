@@ -39,7 +39,7 @@ static td_image *locate(td_drive *dv, uint32_t offset, int *track, int *side)
     *track = (int)(n % (uint32_t)dv->tracks);
     if (*side > 1) return 0;
     td_image *im = &dv->side[*side];
-    return im->data && *track < im->tracks ? im : 0;
+    return im->present && *track < im->tracks ? im : 0;
 }
 
 static bool img_read(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len)
@@ -56,9 +56,18 @@ static bool img_read(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len)
     int track, side, i = 0;
     td_image *im = locate(dv, offset, &track, &side);
     if (im) {
+        /* Données de la piste lues d'un bloc en fin de tampon ; la piste se construit devant (10 secteurs :
+         * 3 380 octets au plus) sans rattraper les données (à partir de 3 840). */
+        uint32_t n = (uint32_t)im->spt * 256u;
+        uint8_t *data = buf + ORIC_DSK_TRACK_SIZE - n;
+        if (!im->read(im->ctx, (uint32_t)track * n, data, n)) { im->failed = true; return false; }
+        tandos *t = dv->card;
+        memcpy(t->shadow, data, n);
+        t->shadow_img = im;
+        t->shadow_track = track;
         for (int s = 0; s < im->spt; s++)
-            put_id_and_data(buf, &i, track, side, s + 1, im->data + ((size_t)track * (size_t)im->spt + (size_t)s) * 256);
-    } else if (side <= 1 && dv->side[side].data) {
+            put_id_and_data(buf, &i, track, side, s + 1, data + s * 256);
+    } else if (side <= 1 && dv->side[side].present) {
         /* Piste au-delà de l'image : formatée et vide, comme celles que FORMAT écrit après la dernière piste
          * déclarée (il laisse la tête en piste 80 et TANDOS y lit ensuite une adresse : READ ADDRESS) */
         for (int s = 0; s < dv->side[side].spt; s++)
@@ -83,8 +92,8 @@ static bool img_write(void *ctx, uint32_t offset, const uint8_t *buf, uint32_t l
     if (offset < ORIC_DSK_HEADER_SIZE || len != ORIC_DSK_TRACK_SIZE) return false;
     int track, side;
     td_image *im = locate(dv, offset, &track, &side);
-    if (!im) return side <= 1 && dv->side[side].data;   /* piste au-delà de l'image (FORMAT en écrit 81) : perdue */
-    if (im->write_protected) return false;
+    if (!im) return side <= 1 && dv->side[side].present;   /* piste au-delà de l'image (FORMAT en écrit 81) : perdue */
+    if (im->write_protected || !im->write) return false;
     for (int i = 1; i + 7 < ORIC_DSK_TRACK_SIZE; i++) {
         if (!mark_at(buf, i, true)) continue;
         int sector = buf[i + 3], size = buf[i + 4];
@@ -93,7 +102,14 @@ static bool img_write(void *ctx, uint32_t offset, const uint8_t *buf, uint32_t l
         if (j >= ORIC_DSK_TRACK_SIZE || !mark_at(buf, j, false)) { i = j - 1; continue; }
         if (j + 1 + 256 > ORIC_DSK_TRACK_SIZE) break;
         if (size == 1 && sector >= 1 && sector <= im->spt) {
-            memcpy(im->data + ((size_t)track * (size_t)im->spt + (size_t)(sector - 1)) * 256, buf + j + 1, 256);
+            tandos *t = dv->card;
+            uint8_t *copy = t->shadow_img == im && t->shadow_track == track ? t->shadow + (sector - 1) * 256 : 0;
+            if (copy && !memcmp(copy, buf + j + 1, 256)) { i = j + 256; continue; }   /* secteur inchangé */
+            if (copy) memcpy(copy, buf + j + 1, 256);
+            if (!im->write(im->ctx, ((uint32_t)track * (uint32_t)im->spt + (uint32_t)(sector - 1)) * 256u, buf + j + 1, 256)) {
+                im->failed = true;
+                return false;
+            }
             im->modified = true;
         }
         i = j + 256;
@@ -107,6 +123,7 @@ void td_init(tandos *t, const uint8_t *rom)
 {
     memset(t, 0, sizeof *t);
     if (rom) memcpy(t->rom, rom, TD_ROM_SIZE);
+    for (int d = 0; d < TD_DRIVES; d++) t->drv[d].card = t;
     wd1793_init(&t->fdc);
     td_reset(t);
 }
@@ -116,7 +133,7 @@ static void apply_select(tandos *t)
 {
     int d = t->fdc.drive, s = t->fdc.side;
     const td_image *im = &t->drv[d].side[s];
-    t->fdc.present[d] = t->drv[d].open && im->data;
+    t->fdc.present[d] = t->drv[d].open && im->present;
     t->fdc.disk[d].write_protected = im->write_protected;
 }
 
@@ -220,7 +237,7 @@ static bool update_drive(tandos *t, int d)
      * nombre de pistes déclaré (0 à 80 pour 80) et un vrai lecteur l'a physiquement. */
     dv->tracks = WD1793_MAX_HEAD_POS + 1;
     dv->open = false;
-    if (!dv->side[0].data && !dv->side[1].data) {
+    if (!dv->side[0].present && !dv->side[1].present) {
         wd1793_eject(&t->fdc, d);
     } else {
         uint8_t header[ORIC_DSK_HEADER_SIZE];
@@ -234,32 +251,66 @@ static bool update_drive(tandos *t, int d)
     return dv->open;
 }
 
-bool td_insert(tandos *t, int unit, uint8_t *data, uint32_t size, int sectors, bool write_protected)
+int td_geometry(uint32_t size, int sectors)
 {
     /* Sans géométrie imposée, déduite de la taille comme geo255/microtan65 (infer_geometry) : 10 secteurs
      * d'abord, puis 9, 35 à 80 pistes. Ambiguïté : 80 x 9 secteurs (184 320 octets) se lit comme 72 x 10. */
-    int spt = 0;
-    for (int n = 10; n >= 9 && !spt; n--) {
+    for (int n = 10; n >= 9; n--) {
         uint32_t track_bytes = (uint32_t)n * 256u;
         if ((!sectors || n == sectors) && size % track_bytes == 0 && size / track_bytes >= TD_MIN_TRACKS &&
             size / track_bytes <= TD_MAX_TRACKS)
-            spt = n;
+            return n;
     }
-    if (!spt) return false;
+    return 0;
+}
+
+bool td_insert(tandos *t, int unit, uint32_t size, int sectors, oric_dsk_read_t read, oric_dsk_write_t write, void *ctx)
+{
+    int spt = td_geometry(size, sectors);
+    if (!spt || !read) return false;
     wd1793_flush(&t->fdc);
     td_image *im = td_unit(t, unit);
-    im->data = data;
+    if (t->shadow_img == im) t->shadow_img = 0;
+    memset(im, 0, sizeof *im);
+    im->present = true;
+    im->read = read;
+    im->write = write;
+    im->ctx = ctx;
     im->size = size;
     im->spt = spt;
     im->tracks = (int)(size / (uint32_t)(spt * 256));
-    im->write_protected = write_protected;
-    im->modified = false;
+    im->write_protected = write == 0;
     return update_drive(t, (unit >> 1) & 3);
+}
+
+static bool mem_read(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len)
+{
+    const td_image *im = ctx;
+    if (offset + len > im->size) return false;
+    memcpy(buf, im->mem + offset, len);
+    return true;
+}
+
+static bool mem_write(void *ctx, uint32_t offset, const uint8_t *buf, uint32_t len)
+{
+    td_image *im = ctx;
+    if (offset + len > im->size) return false;
+    memcpy(im->mem + offset, buf, len);
+    return true;
+}
+
+bool td_insert_mem(tandos *t, int unit, uint8_t *data, uint32_t size, int sectors, bool write_protected)
+{
+    td_image *im = td_unit(t, unit);
+    if (!td_insert(t, unit, size, sectors, mem_read, write_protected ? 0 : mem_write, im)) return false;
+    im->mem = data;
+    return true;
 }
 
 void td_eject(tandos *t, int unit)
 {
     wd1793_flush(&t->fdc);
-    td_unit(t, unit)->data = 0;
+    td_unit(t, unit)->present = false;
+    if (t->shadow_img == td_unit(t, unit)) t->shadow_img = 0;
     update_drive(t, (unit >> 1) & 3);
 }

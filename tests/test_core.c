@@ -332,7 +332,7 @@ static void tandos_setup(bool with_disk, bool wp)
             for (int i = 0; i < 256; i++) disk[(t * 10 + s) * 256 + i] = disk_byte(t, s + 1, i);
     mt_init(&m, rom, charset, 0xBC00);
     mt_enable_tandos(&m, &td, td_rom);
-    if (with_disk) CHECK(td_insert(&td, 0, disk, sizeof disk, 0, wp));
+    if (with_disk) CHECK(td_insert_mem(&td, 0, disk, sizeof disk, 0, wp));
 }
 
 /* Attend INTRQ ($BF94 bit 0) ou DRQ (bit 7), au plus `max` cycles ; renvoie l'état de la carte. */
@@ -402,16 +402,16 @@ static void test_tandos_no_disk(void)
     CHECK(mt_irq(&m));
     CHECK(mt_read(&m, 0xBF90) & 0x80);                 /* NOT READY ; la lecture acquitte INTRQ */
     CHECK(!mt_irq(&m));
-    CHECK(!td_insert(&td, 1, disk, 1000, 0, false));      /* géométrie inconnue */
-    CHECK(td_insert(&td, 1, disk, 35 * 9 * 256, 0, false));
+    CHECK(!td_insert_mem(&td, 1, disk, 1000, 0, false));      /* géométrie inconnue */
+    CHECK(td_insert_mem(&td, 1, disk, 35 * 9 * 256, 0, false));
     CHECK(td_unit(&td, 1)->spt == 9 && td_unit(&td, 1)->tracks == 35);
-    CHECK(td_insert(&td, 1, disk, 40 * 9 * 256, 0, false));   /* ambigu : lu comme 36 x 10 (geo255) */
+    CHECK(td_insert_mem(&td, 1, disk, 40 * 9 * 256, 0, false));   /* ambigu : lu comme 36 x 10 (geo255) */
     CHECK(td_unit(&td, 1)->spt == 10 && td_unit(&td, 1)->tracks == 36);
-    CHECK(!td_insert(&td, 1, disk, 34 * 10 * 256, 0, false));
-    CHECK(td_insert(&td, 1, disk, 80 * 9 * 256, 0, false) && td_unit(&td, 1)->spt == 10);   /* 72 x 10 */
-    CHECK(td_insert(&td, 1, disk, 80 * 9 * 256, 9, false) && td_unit(&td, 1)->tracks == 80);
-    CHECK(!td_insert(&td, 1, disk, 35 * 9 * 256, 10, false));
-    CHECK(td_insert(&td, 1, disk, sizeof disk, 0, false) && td_unit(&td, 1)->tracks == 80);
+    CHECK(!td_insert_mem(&td, 1, disk, 34 * 10 * 256, 0, false));
+    CHECK(td_insert_mem(&td, 1, disk, 80 * 9 * 256, 0, false) && td_unit(&td, 1)->spt == 10);   /* 72 x 10 */
+    CHECK(td_insert_mem(&td, 1, disk, 80 * 9 * 256, 9, false) && td_unit(&td, 1)->tracks == 80);
+    CHECK(!td_insert_mem(&td, 1, disk, 35 * 9 * 256, 10, false));
+    CHECK(td_insert_mem(&td, 1, disk, sizeof disk, 0, false) && td_unit(&td, 1)->tracks == 80);
 }
 
 static void test_tandos_read_write(void)
@@ -538,6 +538,55 @@ static void test_tandos_write_protect_and_format(void)
     CHECK(ok == 256);
 }
 
+/* Image en flux : lectures par piste entière, écriture par secteur, échec de lecture -> RECORD NOT FOUND. */
+static int stream_reads, stream_writes;
+static bool stream_fail;
+static bool stream_read(void *ctx, uint32_t off, uint8_t *buf, uint32_t len)
+{
+    (void)ctx;
+    stream_reads++;
+    if (stream_fail) return false;
+    memcpy(buf, disk + off, len);
+    return true;
+}
+static bool stream_write(void *ctx, uint32_t off, const uint8_t *buf, uint32_t len)
+{
+    (void)ctx;
+    stream_writes++;
+    CHECK(len == 256 && off % 256 == 0);
+    memcpy(disk + off, buf, len);
+    return true;
+}
+
+static void test_tandos_stream(void)
+{
+    tandos_setup(false, false);
+    stream_reads = stream_writes = 0;
+    stream_fail = false;
+    CHECK(td_insert(&td, 0, sizeof disk, 0, stream_read, stream_write, NULL));
+    mt_write(&m, 0xBF93, 7);
+    td_cmd(0x18);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    mt_write(&m, 0xBF92, 2);
+    td_cmd(0xA0);
+    for (int i = 0; i < 256; i++) {
+        if (!(td_wait(0x80, 1000) & 0x80)) break;
+        mt_write(&m, 0xBF93, 0x42);
+    }
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK(stream_writes == 1 && disk[(7 * 10 + 1) * 256] == 0x42 && disk[(7 * 10 + 1) * 256 + 255] == 0x42);
+    CHECK(stream_reads == 1);                          /* une lecture pour la piste 7 */
+    stream_fail = true;
+    mt_write(&m, 0xBF93, 9);
+    td_cmd(0x18);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    td_cmd(0x80);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK(mt_read(&m, 0xBF90) & 0x10);                 /* piste illisible */
+    CHECK(td_unit(&td, 0)->failed);
+    CHECK(!td_insert(&td, 0, sizeof disk, 0, NULL, NULL, NULL));
+}
+
 static void test_real_rom(void)
 {
     uint8_t r[MT_ROM_SIZE], c[MT_CHARSET_SIZE];
@@ -581,6 +630,7 @@ int main(void)
     test_tandos_no_disk();
     test_tandos_read_write();
     test_tandos_write_protect_and_format();
+    test_tandos_stream();
     test_real_rom();
     printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

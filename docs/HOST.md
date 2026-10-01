@@ -18,8 +18,9 @@ make host
 | `--sound` | carte son Bulldog (2 × AY-3-8910 en `$BC00-$BC03`) |
 | `--colour-vdu` | Colour VDU de Mousepacket (`$A000-$A7FF`, MC6845 en `$A7F0`/`$A7F1`) : TANBUG V3B y affiche « TANBUG V3B » en 64 colonnes |
 | `--tandos F` | carte TANDOS avec la ROM `F` (4 Ko, défaut `roms/tandos.rom` si `--disk` seul) ; exige TANBUG V3B pour être vue |
-| `--disk U[/S]:F` | image `.img` dans l'unité TANDOS `U` (0-7 = lecteur × 2 + face), `S` = 9 ou 10 secteurs par piste (défaut : d'après la taille) ; lue en mémoire |
-| `--save-disks` | réécrit à la fin les images modifiées (sinon un avertissement) |
+| `--disk U[/S]:F` | image `.img` dans l'unité TANDOS `U` (0-7 = lecteur × 2 + face), `S` = 9 ou 10 secteurs par piste (défaut : d'après la taille) ; lue et écrite **en flux** (écritures immédiates, comme sur la carte) ; `F` = `net:/NOM` : fichier du serveur TNFS |
+| `--disk-ro U[/S]:F` | même chose en lecture seule (TANDOS répond « RO Disc ? ») |
+| `--net HÔTE[:PORT]` | monte un serveur TNFS (UDP, port 16384 par défaut) en volume `net:` (`neo_tnfs.h` du socle) |
 | `--vdu-text F` | texte de la Colour VDU (R6 rangées de R1 caractères depuis R12-R13) |
 | `--screenshot-vdu F` | écran de la Colour VDU en PPM 768 × 500, 8 couleurs (rendu SAA5050, `src/teletext.c`) |
 | `--wav F` | sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique `--sound` |
@@ -40,8 +41,13 @@ cp references/microtan65/disks/tandos_master.img maitre.img
     --tandos roms/tandos.rom --disk 0:maitre.img --cycles 8000000 --type-at '2000000:DIR\n' --vdu-text dir.txt
 ```
 
-Disquette neuve : `head -c 184320 /dev/zero > neuve.img`, puis `--disk 1/9:neuve.img --save-disks` et
+Disquette neuve : `head -c 184320 /dev/zero > neuve.img`, puis `--disk 1/9:neuve.img` et
 `FORMAT 1:`, RETURN, `INIT 1:`, RETURN, nom (voir `tests/test_host.sh`). FORMAT dure ~60 M cycles.
+
+Fichiers par neo_storage (socle), comme sur la carte : volume 0 = dossier du PC (à la place de la clé USB),
+volume 1 = serveur TNFS. Essai réseau : `make tnfsd` compile le tnfsd de référence (spectranet, MIT) sur le
+port 16485 (`build/tnfsd/bin/tnfsd DOSSIER`), puis `--net 127.0.0.1:16485 --disk 0:net:/MAITRE.IMG`.
+Note : DIR, FORMAT, INIT… sont des utilitaires chargés depuis la disquette système (unité 0).
 
 ## ROMs moniteur
 
