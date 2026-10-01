@@ -13,8 +13,8 @@ CORE_SRC = src/microtan.c src/via6522.c src/bulldog.c src/mpvdu.c src/teletext.c
 CORE_DEP = $(CORE_SRC) src/microtan.h src/via6522.h src/bulldog.h src/mpvdu.h src/teletext.h src/tandos.h src/tape.h $(SOCLE)/SOCLE
 CORE_INC = -I$(SOCLE)/src/chips -I$(SOCLE)/src/systems -I$(SOCLE)/src
 # Menu OSD et disquettes par neo_storage (socle : osd.h, neo_storage.h)
-MENU_SRC = src/disks.c src/mt_menu.c
-MENU_DEP = $(MENU_SRC) src/disks.h src/mt_menu.h
+MENU_SRC = src/disks.c src/mt_menu.c src/wavfile.c
+MENU_DEP = $(MENU_SRC) src/disks.h src/mt_menu.h src/wavfile.h
 # Second SDK (1.5.1, celui de reload-emulator et des autres projets Neo6502) : compatibilité du correctif PicoDVI.
 PICO_SDK15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/pico-sdk
 PICO_TINYUSB15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/tinyusb

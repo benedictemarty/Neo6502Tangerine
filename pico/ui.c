@@ -16,6 +16,7 @@
 #include "devices/neo_dgram_serial.h"
 
 #include "ui.h"
+#include "wavfile.h"
 
 /* Socle : clé USB (msc_app.c, neo_storage_fatfs.c) et modem (neo_cdc_serial.c) */
 extern bool msc_inquiry_complete;
@@ -34,6 +35,7 @@ extern volatile uint32_t diag_frames;           /* images du cœur 1 (main.c) */
 
 static mt_menu menu;
 static dk_set disks;
+static mt_machine *machine;
 static bool usb_mounted;
 static bool dirty = true;                       /* surface à redessiner */
 
@@ -168,6 +170,63 @@ static void net_poll(void)
     dirty = true;
 }
 
+/* ---- Cassette (TANEX) : bandes .wav lues en flux sur la clé ou le réseau, enregistrements sur la clé ---- */
+
+#define REC_RATE 22050u
+static mt_tape tape;
+static neo_file_t tape_file, rec_file;
+static wv_reader tape_wav;
+static wv_writer rec_wav;
+static char tape_path[DK_PATH_MAX], rec_path[16];
+
+static void tape_eject(void)
+{
+    tape.read = NULL;
+    tape.playing = false;
+    neo_file_close(&tape_file);
+    tape_path[0] = 0;
+}
+
+static bool tape_insert(const char *path)
+{
+    tape_eject();
+    if (!neo_file_open_path(&tape_file, path, NEO_READ)) return false;
+    if (!wv_open(&tape_wav, neo_file_read_cb, &tape_file, tape_file.size)) { neo_file_close(&tape_file); return false; }
+    tp_insert(&tape, wv_sample, &tape_wav, tape_wav.rate);
+    tp_play(&tape);                                     /* comme MAME : la bande défile aussitôt */
+    snprintf(tape_path, sizeof tape_path, "%s", path);
+    return true;
+}
+
+static void record_toggle(void)
+{
+    if (rec_path[0]) {                                  /* arrêt */
+        tape.write = NULL;
+        bool ok = wv_close(&rec_wav) & neo_file_close(&rec_file);
+        char msg[64];
+        snprintf(msg, sizeof msg, ok ? "%s enregistré" : "%s : écriture incomplète", rec_path);
+        mm_message(&menu, !ok, msg);
+        rec_path[0] = 0;
+        return;
+    }
+    if (!usb_mounted) { mm_message(&menu, true, "Enregistrement : pas de clé USB"); return; }
+    for (int n = 1; n < 1000; n++) {                    /* premier nom libre K7_001.WAV… */
+        char name[16];
+        neo_file_t probe;
+        snprintf(name, sizeof name, "K7_%03d.WAV", n);
+        if (neo_file_open(&probe, NEO_VOL_USB, name, NEO_READ)) { neo_file_close(&probe); continue; }
+        if (!neo_file_open(&rec_file, NEO_VOL_USB, name, NEO_WRITE | NEO_CREATE) ||
+            !wv_create(&rec_wav, neo_file_write_cb, &rec_file, REC_RATE)) {
+            neo_file_close(&rec_file);
+            break;
+        }
+        snprintf(rec_path, sizeof rec_path, "%s", name);
+        tp_record(&tape, wv_put, &rec_wav, REC_RATE);
+        return;
+    }
+    mm_message(&menu, true, "Enregistrement : fichier impossible à créer");
+}
+
 /* ---- Actions du menu ---- */
 
 static void reinsert(int unit, bool ro, int spt)
@@ -210,6 +269,19 @@ static void action(mm_action a)
         snprintf(msg, sizeof msg, "%d image(s) trouvée(s)", mm_scan(&menu));
         mm_message(&menu, false, msg);
         break;
+    case MM_ACT_TAPE_INSERT:
+        if (tape_insert(menu.files[a.file].name)) {
+            snprintf(msg, sizeof msg, "Bande %s : lecture", menu.files[a.file].name);
+            mm_message(&menu, false, msg);
+        } else mm_message(&menu, true, "Bande illisible (WAV PCM 8 ou 16 bits attendu)");
+        break;
+    case MM_ACT_TAPE_EJECT:
+        tape_eject();
+        mm_message(&menu, false, "Bande retirée");
+        break;
+    case MM_ACT_TAPE_RECORD:
+        record_toggle();
+        break;
     case MM_ACT_GAME:   osd_visible = false; ui_start_game(a.game); break;
     case MM_ACT_RESET:  osd_visible = false; ui_reset(); break;
     case MM_ACT_RESUME: osd_visible = false; break;
@@ -234,8 +306,15 @@ static void draw(void)
 
 void ui_init(mt_machine *mt, tandos *card, const char *const *games, int ngames)
 {
-    (void)mt;
+    machine = mt;
     mm_init(&menu);
+    tp_init(&tape);
+    if (mt->tanex) {                                    /* la cassette passe par la VIA n° 1 de TANEX */
+        mt_attach_tape(mt, &tape);
+        menu.tape = true;
+    }
+    menu.tape_name = tape_path;
+    menu.rec_name = rec_path;
     dk_init(&disks, card);
     menu.disks = card ? &disks : NULL;
     for (int i = 0; i < ngames && i < MM_GAMES; i++) menu.games[menu.ngames++] = games[i];
@@ -263,6 +342,11 @@ void ui_poll(void)
         action(mm_key(&menu, k));
         dirty = true;
     }
+    if (tape.read && tape.ended && !tape.playing) neo_file_close(&tape_file);   /* fin de bande : fichier libéré */
+    menu.tape_playing = tape.playing;
+    menu.tape_seconds = (uint32_t)(tape.play_cycles / TP_CLOCK_HZ);
+    if (usb_mounted == false && rec_path[0]) record_toggle();   /* clé retirée pendant un enregistrement */
+    (void)machine;
     if (osd_visible) {                          /* état des unités (erreurs, attente) : rafraîchi régulièrement */
         static uint32_t last;
         if (diag_frames - last >= 30) { last = diag_frames; dirty = true; }

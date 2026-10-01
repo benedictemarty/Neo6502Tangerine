@@ -38,6 +38,7 @@
 #define MM_FILES      64
 #define MM_VISIBLE    18
 #define MM_GAMES      16
+#define MM_TARGET_TAPE (-1)
 
 enum { MM_PAGE_MAIN, MM_PAGE_BROWSE, MM_PAGE_GAMES };
 
@@ -51,6 +52,9 @@ enum {
     MM_ACT_RESET,
     MM_ACT_RESUME,
     MM_ACT_RESCAN,      /* relire les fichiers (clé, réseau) */
+    MM_ACT_TAPE_INSERT, /* file : bande à lire (démarre aussitôt) */
+    MM_ACT_TAPE_EJECT,
+    MM_ACT_TAPE_RECORD, /* bascule l'enregistrement (nouveau fichier sur la clé) */
 };
 
 typedef struct {
@@ -70,11 +74,17 @@ typedef struct {
     bool        usb, net;           /* clé montée ; volume réseau monté */
     const char *net_label;          /* serveur (affiché) */
     const char *title;
+    /* Cassette (TANEX) : fournie par la plate-forme */
+    bool        tape;               /* entrées cassette présentes */
+    const char *tape_name;          /* bande en lecture ("" : aucune) */
+    bool        tape_playing;
+    uint32_t    tape_seconds;       /* position */
+    const char *rec_name;           /* enregistrement en cours ("" : aucun) */
     /* Fichiers proposés (mm_scan) */
     mm_file     files[MM_FILES];
     int         nfiles;
     /* Navigation */
-    int         page, cursor, scroll, target;
+    int         page, cursor, scroll, target;   /* target : unité du sélecteur, MM_TARGET_TAPE : cassette */
     char        message[96];
     bool        error;
 } mt_menu;
@@ -82,8 +92,9 @@ typedef struct {
 void mm_init(mt_menu *m);
 /* Ouverture : retour à la page principale (le curseur est gardé). */
 void mm_open(mt_menu *m);
-/* Liste les .img (et .dsk) de la clé et du réseau (racine), triés, réseau à la suite. */
+/* Liste les .img (et .dsk) — ou les .wav si wav — de la clé et du réseau (racine), triés, réseau à la suite. */
 int  mm_scan(mt_menu *m);
+int  mm_scan_kind(mt_menu *m, bool wav);
 mm_action mm_key(mt_menu *m, int key);
 void mm_message(mt_menu *m, bool error, const char *text);
 void mm_draw(const mt_menu *m, osd_surface_t *s);

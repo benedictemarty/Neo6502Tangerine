@@ -5,7 +5,7 @@
 #include <string.h>
 
 /* Entrées de la page principale */
-enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME };
+enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME, IT_TAPE_PLAY, IT_TAPE_REC };
 
 typedef struct { int kind, unit; } item;
 
@@ -14,6 +14,10 @@ static int main_items(const mt_menu *m, item *it)
     int n = 0;
     if (m->disks)
         for (int u = 0; u < TD_UNITS; u++) it[n++] = (item){ IT_UNIT, u };
+    if (m->tape) {
+        it[n++] = (item){ IT_TAPE_PLAY, 0 };
+        it[n++] = (item){ IT_TAPE_REC, 0 };
+    }
     if (m->ngames) it[n++] = (item){ IT_GAMES, 0 };
     it[n++] = (item){ IT_RESCAN, 0 };
     it[n++] = (item){ IT_RESET, 0 };
@@ -45,13 +49,17 @@ void mm_message(mt_menu *m, bool error, const char *text)
 
 static char lower(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
 
-static bool is_image(const char *name)
+static bool has_ext(const char *name, const char *ext)
 {
     size_t n = strlen(name);
-    if (n < 5) return false;
-    const char *e = name + n - 4;
-    return e[0] == '.' && ((lower(e[1]) == 'i' && lower(e[2]) == 'm' && lower(e[3]) == 'g') ||
-                           (lower(e[1]) == 'd' && lower(e[2]) == 's' && lower(e[3]) == 'k'));
+    if (n < 5 || name[n - 4] != '.') return false;
+    for (int i = 0; i < 3; i++) if (lower(name[n - 3 + i]) != ext[i]) return false;
+    return true;
+}
+
+static bool is_wanted(const char *name, bool wav)
+{
+    return wav ? has_ext(name, "wav") : has_ext(name, "img") || has_ext(name, "dsk");
 }
 
 static int name_cmp(const char *a, const char *b)
@@ -60,13 +68,13 @@ static int name_cmp(const char *a, const char *b)
     return (unsigned char)lower(*a) - (unsigned char)lower(*b);
 }
 
-typedef struct { mt_menu *m; const char *prefix; int first; } scan_ctx;
+typedef struct { mt_menu *m; const char *prefix; int first; bool wav; } scan_ctx;
 
 static bool scan_entry(const neo_dirent_t *e, void *user)
 {
     scan_ctx *c = user;
     mt_menu *m = c->m;
-    if (e->dir || e->hidden || !is_image(e->name) || m->nfiles >= MM_FILES) return m->nfiles < MM_FILES;
+    if (e->dir || e->hidden || !is_wanted(e->name, c->wav) || m->nfiles >= MM_FILES) return m->nfiles < MM_FILES;
     mm_file f;
     snprintf(f.name, sizeof f.name, "%s%s", c->prefix, e->name);
     f.size = e->size;
@@ -81,8 +89,13 @@ static bool scan_entry(const neo_dirent_t *e, void *user)
 
 int mm_scan(mt_menu *m)
 {
+    return mm_scan_kind(m, false);
+}
+
+int mm_scan_kind(mt_menu *m, bool wav)
+{
     m->nfiles = 0;
-    scan_ctx c = { m, "", 0 };
+    scan_ctx c = { m, "", 0, wav };
     m->usb = neo_storage_ready(NEO_VOL_USB);
     if (m->usb) neo_storage_list(NEO_VOL_USB, "/", scan_entry, &c);
     m->net = neo_storage_ready(NEO_VOL_NET);
@@ -155,12 +168,32 @@ mm_action mm_key(mt_menu *m, int key)
     if (is_move(key)) { move(m, key); return a; }
 
     if (m->page == MM_PAGE_BROWSE) {
-        if (key == MM_KEY_ESC || key == MM_KEY_LEFT || key == MM_KEY_BS) { go_main(m, m->target); return a; }
+        if (key == MM_KEY_ESC || key == MM_KEY_LEFT || key == MM_KEY_BS) {
+            int back = m->target;
+            if (back == MM_TARGET_TAPE) {
+                item it[16];
+                int n = main_items(m, it);
+                back = 0;
+                for (int i = 0; i < n; i++) if (it[i].kind == IT_TAPE_PLAY) back = i;
+            }
+            go_main(m, back);
+            return a;
+        }
         if (key == MM_KEY_ENTER) {
-            a.unit = m->target;
-            if (m->cursor == 0) a.type = MM_ACT_EJECT;
-            else { a.type = MM_ACT_INSERT; a.file = m->cursor - 1; }
-            go_main(m, m->target);
+            int back = m->target;
+            if (m->target == MM_TARGET_TAPE) {
+                item it[16];
+                int n = main_items(m, it);
+                back = 0;
+                for (int i = 0; i < n; i++) if (it[i].kind == IT_TAPE_PLAY) back = i;
+                if (m->cursor == 0) a.type = MM_ACT_TAPE_EJECT;
+                else { a.type = MM_ACT_TAPE_INSERT; a.file = m->cursor - 1; }
+            } else {
+                a.unit = m->target;
+                if (m->cursor == 0) a.type = MM_ACT_EJECT;
+                else { a.type = MM_ACT_INSERT; a.file = m->cursor - 1; }
+            }
+            go_main(m, back);
             return a;
         }
         if (key > ' ' && key < 0x7F) {                        /* saut au fichier suivant de cette initiale */
@@ -211,8 +244,21 @@ mm_action mm_key(mt_menu *m, int key)
         else if (key == 'g' || key == 'G') a.type = MM_ACT_GEOMETRY;
         return a;
     }
+    if (cur.kind == IT_TAPE_PLAY && (key == MM_KEY_DEL || key == MM_KEY_BS)) { a.type = MM_ACT_TAPE_EJECT; return a; }
     if (key != MM_KEY_ENTER && key != MM_KEY_RIGHT) return a;
     switch (cur.kind) {
+    case IT_TAPE_PLAY:
+        mm_scan_kind(m, true);
+        m->target = MM_TARGET_TAPE;
+        m->page = MM_PAGE_BROWSE;
+        m->cursor = 0;
+        for (int i = 0; i < m->nfiles; i++)
+            if (m->tape_name && m->tape_name[0] && !strcmp(m->files[i].name, m->tape_name)) m->cursor = i + 1;
+        m->scroll = 0;
+        clamp_scroll(m);
+        if (!m->usb && !m->net) mm_message(m, true, "Ni clé USB ni réseau : aucune bande à proposer");
+        break;
+    case IT_TAPE_REC: a.type = MM_ACT_TAPE_RECORD; break;
     case IT_GAMES:  m->page = MM_PAGE_GAMES; m->cursor = 0; m->scroll = 0; break;
     case IT_RESCAN: a.type = MM_ACT_RESCAN; break;
     case IT_RESET:  a.type = MM_ACT_RESET; break;
@@ -293,6 +339,27 @@ static void draw_main(const mt_menu *m, osd_surface_t *s)
             if (u == TD_UNITS - 1) row++;
             continue;
         }
+        if (it[i].kind == IT_TAPE_PLAY || it[i].kind == IT_TAPE_REC) {
+            bool play = it[i].kind == IT_TAPE_PLAY;
+            if (play) { osd_puts(s, row++, LEFT + 2, "Cassette (TANEX : XBUG D, F ; BASIC SAVE, LOAD)", HEAD, -1); }
+            line_sel(s, row, sel);
+            osd_putc(s, row, LEFT + 5, OSD_TAPE_L, sel ? SEL : FRAME);
+            osd_putc(s, row, LEFT + 6, OSD_TAPE_R, sel ? SEL : FRAME);
+            put(s, row, LEFT + 8, play ? "lecture" : "enregistrement", DIM, sel);
+            const char *name = play ? m->tape_name : m->rec_name;
+            if (!name || !name[0]) put(s, row, LEFT + 27, play ? "(aucune bande)" : "(arrêté : Entrée pour enregistrer)", DIM, sel);
+            else {
+                put(s, row, LEFT + 27, short_name(name), BG, sel);
+                if (play) {
+                    snprintf(buf, sizeof buf, "%s %u:%02u", m->tape_playing ? "défile" : "fin", (unsigned)(m->tape_seconds / 60),
+                             (unsigned)(m->tape_seconds % 60));
+                    put(s, row, LEFT + 62, buf, m->tape_playing ? OK : DIM, sel);
+                } else put(s, row, LEFT + 62, "en cours (Entrée : arrêter)", ERR, sel);
+            }
+            row++;
+            if (!play) row++;
+            continue;
+        }
         static const char *const labels[] = { "", "Jeux intégrés", "Relire la clé USB et le réseau",
                                               "Réinitialiser le Microtan (F12)", "Reprendre (Échap)" };
         line_sel(s, row, sel);
@@ -309,15 +376,16 @@ static void draw_main(const mt_menu *m, osd_surface_t *s)
 static void draw_browse(const mt_menu *m, osd_surface_t *s)
 {
     char buf[128];
-    snprintf(buf, sizeof buf, "Unité %d: (lecteur %d face %d) — choisir une image", m->target, m->target >> 1,
-             m->target & 1);
+    if (m->target == MM_TARGET_TAPE) snprintf(buf, sizeof buf, "Cassette — choisir une bande (.wav)");
+    else snprintf(buf, sizeof buf, "Unité %d: (lecteur %d face %d) — choisir une image", m->target, m->target >> 1,
+                  m->target & 1);
     osd_puts(s, TOP, LEFT + 2, buf, HEAD, -1);
     for (int k = 0; k < MM_VISIBLE; k++) {
         int i = m->scroll + k, row = TOP + 2 + k;
         if (i > m->nfiles) break;
         bool sel = i == m->cursor;
         line_sel(s, row, sel);
-        if (i == 0) { put(s, row, LEFT + 4, "(aucune : éjecter)", DIM, sel); continue; }
+        if (i == 0) { put(s, row, LEFT + 4, m->target == MM_TARGET_TAPE ? "(aucune : retirer la bande)" : "(aucune : éjecter)", DIM, sel); continue; }
         const mm_file *f = &m->files[i - 1];
         bool net = !strncmp(f->name, NEO_NET_PREFIX, sizeof NEO_NET_PREFIX - 1);
         osd_putc(s, row, LEFT + 2, net ? OSD_DOT : OSD_USB_L, sel ? SEL : FRAME);

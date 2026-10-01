@@ -3,6 +3,7 @@
 #define NEO_STORAGE_IMPL
 #include "devices/neo_storage.h"
 #include "../src/mt_menu.h"
+#include "../src/wavfile.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -205,6 +206,47 @@ static void test_menu_browse(void)
     CHECK(mm.nfiles == 0 && mm.error && strstr(mm.message, "aucune image"));
 }
 
+static void test_menu_tape(void)
+{
+    static uint8_t w[64];
+    static neo_mem_file_t files[] = { { "JEU.WAV", w, sizeof w, 0 }, { "D.IMG", img_b, sizeof img_b, 0 },
+                                      { "AUTRE.wav", w, sizeof w, 0 } };
+    static neo_mem_volume_t vol = { files, 3 };
+    setup(false);
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_mem_ops, &vol);
+    mm.tape = true;
+    mm.tape_name = "";
+    mm.rec_name = "";
+    mm_open(&mm);
+    const char *t = draw();
+    CHECK(strstr(t, "Cassette (TANEX") && strstr(t, "(aucune bande)") && strstr(t, "(arr"));
+    mm_key(&mm, '7');
+    mm_key(&mm, MM_KEY_DOWN);                                    /* entrée « lecture » */
+    CHECK(mm_key(&mm, MM_KEY_DEL).type == MM_ACT_TAPE_EJECT);
+    mm_action a = mm_key(&mm, MM_KEY_ENTER);
+    CHECK(a.type == MM_ACT_NONE && mm.page == MM_PAGE_BROWSE && mm.target == MM_TARGET_TAPE);
+    CHECK(mm.nfiles == 2 && !strcmp(mm.files[0].name, "AUTRE.wav") && !strcmp(mm.files[1].name, "JEU.WAV"));
+    t = draw();
+    CHECK(strstr(t, "choisir une bande") && strstr(t, "retirer la bande"));
+    mm_key(&mm, MM_KEY_END);
+    a = mm_key(&mm, MM_KEY_ENTER);
+    CHECK(a.type == MM_ACT_TAPE_INSERT && !strcmp(mm.files[a.file].name, "JEU.WAV"));
+    CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 8);
+    mm.tape_name = "JEU.WAV"; mm.tape_playing = true; mm.tape_seconds = 75;
+    t = draw();
+    CHECK(strstr(t, "JEU.WAV") && strstr(t, "1:15"));
+    mm_key(&mm, MM_KEY_DOWN);
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_TAPE_RECORD);
+    mm.rec_name = "K7_001.WAV";
+    t = draw();
+    CHECK(strstr(t, "K7_001.WAV") && strstr(t, "en cours"));
+    mm_key(&mm, MM_KEY_UP);
+    mm_key(&mm, MM_KEY_ENTER);
+    CHECK(mm.cursor == 2);                                       /* sur la bande en place */
+    mm_key(&mm, MM_KEY_ESC);
+    CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 8);
+}
+
 static void test_menu_many_files(void)
 {
     static neo_mem_file_t many[40];
@@ -229,6 +271,48 @@ static void test_menu_many_files(void)
     CHECK(mm.cursor == 0 && mm.scroll == 0);
 }
 
+static void test_wav(void)
+{
+    static uint8_t buf[8192];
+    static neo_mem_file_t files[] = { { "K7.WAV", buf, 0, sizeof buf } };
+    static neo_mem_volume_t vol = { files, 1 };
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_mem_ops, &vol);
+    neo_file_t f;
+    wv_writer w;
+    CHECK(neo_file_open(&f, NEO_VOL_USB, "K7.WAV", NEO_WRITE | NEO_CREATE));
+    CHECK(wv_create(&w, neo_file_write_cb, &f, 44100));
+    for (int i = 0; i < 1000; i++) wv_put(&w, (int16_t)(i * 30 - 15000));
+    CHECK(wv_close(&w) && w.count == 1000);
+    neo_file_close(&f);
+    CHECK(files[0].size == 44 + 2000);
+    wv_reader r;
+    int16_t v;
+    CHECK(neo_file_open(&f, NEO_VOL_USB, "K7.WAV", NEO_READ));
+    CHECK(wv_open(&r, neo_file_read_cb, &f, f.size) && r.rate == 44100 && r.count == 1000 && r.bits == 16);
+    bool ok = true;
+    for (int i = 0; i < 1000; i++) ok = ok && wv_sample(&r, (uint32_t)i, &v) && v == i * 30 - 15000;
+    CHECK(ok);
+    CHECK(wv_sample(&r, 999, &v) && wv_sample(&r, 3, &v) && v == 3 * 30 - 15000);   /* retour en arrière */
+    CHECK(!wv_sample(&r, 1000, &v));
+    neo_file_close(&f);
+
+    /* 8 bits stéréo, morceau inconnu avant « data », longueur de données au-delà du fichier */
+    static uint8_t w8[100];
+    memset(w8, 0, sizeof w8);
+    memcpy(w8, "RIFF\0\0\0\0WAVEfmt \x10\0\0\0\x01\0\x02\0\x22\x56\0\0\0\0\0\0\x02\0\x08\0LIST\x02\0\0\0abdata\xFF\0\0\0", 54);
+    for (int i = 54; i < 100; i += 2) { w8[i] = (uint8_t)(i < 70 ? 0xFF : 0x00); w8[i + 1] = 0x80; }
+    files[0] = (neo_mem_file_t){ "K7.WAV", w8, sizeof w8, 0 };
+    CHECK(neo_file_open(&f, NEO_VOL_USB, "K7.WAV", NEO_READ));
+    CHECK(wv_open(&r, neo_file_read_cb, &f, f.size) && r.rate == 22050 && r.bits == 8 && r.count == 23);
+    CHECK(wv_sample(&r, 0, &v) && v == (0xFF - 128) * 256 && wv_sample(&r, 22, &v) && v == -128 * 256);
+    neo_file_close(&f);
+    static uint8_t junk[64] = "RIFF....WAVEfmt ";
+    files[0] = (neo_mem_file_t){ "K7.WAV", junk, sizeof junk, 0 };
+    CHECK(neo_file_open(&f, NEO_VOL_USB, "K7.WAV", NEO_READ));
+    CHECK(!wv_open(&r, neo_file_read_cb, &f, f.size));
+    neo_file_close(&f);
+}
+
 int main(void)
 {
     test_disks();
@@ -236,6 +320,8 @@ int main(void)
     test_menu_main();
     test_menu_browse();
     test_menu_many_files();
+    test_menu_tape();
+    test_wav();
     printf("---- menu : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

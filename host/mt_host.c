@@ -26,6 +26,7 @@
 #include "platforms/pc/neo_storage_posix.h"
 #include "platforms/pc/neo_tnfs_udp.h"
 #include "../src/disks.h"
+#include "../src/wavfile.h"
 
 #define KEY_INTERVAL 20000      /* cycles minimum entre deux touches (~27 ms à 750 kHz) */
 
@@ -169,88 +170,14 @@ static int write_vdu_ppm(const char *path, unsigned frame)
 }
 
 /* Texte de la Colour VDU : R6 rangées de R1 caractères depuis R12-R13 (codes de contrôle -> espace). */
-/* ---- Cassette : WAV PCM (lecture 8/16 bits, première voie ; écriture 16 bits mono 44 100 Hz) ---- */
+/* ---- Cassette : WAV en flux par neo_storage (src/wavfile.c, comme sur la carte) ---- */
 
 static mt_tape tape;
-static int16_t *tape_in;
-static uint32_t tape_in_n;
-static FILE *tape_out;
-static uint32_t tape_out_n;
+static neo_file_t tape_in_file, tape_out_file;
+static wv_reader tape_in;
+static wv_writer tape_out;
+static bool tape_failed;
 #define TAPE_OUT_RATE 44100u
-
-static bool tape_read(void *ctx, uint32_t i, int16_t *s)
-{
-    (void)ctx;
-    if (i >= tape_in_n) return false;
-    *s = tape_in[i];
-    return true;
-}
-
-static void tape_write(void *ctx, int16_t s)
-{
-    (void)ctx;
-    fputc(s & 0xFF, tape_out);
-    fputc((s >> 8) & 0xFF, tape_out);
-    tape_out_n++;
-}
-
-static uint32_t le(const uint8_t *p, int n)
-{
-    uint32_t v = 0;
-    for (int i = n - 1; i >= 0; i--) v = v << 8 | p[i];
-    return v;
-}
-
-/* WAV PCM : renvoie la fréquence, 0 en cas d'échec. */
-static uint32_t load_wav(const char *path)
-{
-    FILE *f = fopen(path, "rb");
-    if (!f) { fprintf(stderr, "mt_host: impossible de lire %s\n", path); return 0; }
-    uint8_t h[12], c[8];
-    uint32_t rate = 0, channels = 0, bits = 0;
-    if (fread(h, 1, 12, f) != 12 || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4)) goto bad;
-    while (fread(c, 1, 8, f) == 8) {
-        uint32_t n = le(c + 4, 4);
-        if (!memcmp(c, "fmt ", 4)) {
-            uint8_t fmt[16];
-            if (n < 16 || fread(fmt, 1, 16, f) != 16) goto bad;
-            if (le(fmt, 2) != 1) goto bad;                       /* PCM seulement */
-            channels = le(fmt + 2, 2); rate = le(fmt + 4, 4); bits = le(fmt + 14, 2);
-            fseek(f, (long)(n - 16 + (n & 1)), SEEK_CUR);
-        } else if (!memcmp(c, "data", 4)) {
-            if (!rate || !channels || (bits != 8 && bits != 16)) goto bad;
-            uint32_t frame = channels * bits / 8;
-            tape_in_n = n / frame;
-            tape_in = malloc((size_t)tape_in_n * sizeof *tape_in + 1);
-            uint8_t *raw = malloc((size_t)n + 1);
-            if (!tape_in || !raw || fread(raw, 1, n, f) != n) { free(raw); goto bad; }
-            for (uint32_t i = 0; i < tape_in_n; i++)
-                tape_in[i] = bits == 8 ? (int16_t)((raw[i * frame] - 128) << 8) : (int16_t)le(raw + i * frame, 2);
-            free(raw);
-            fclose(f);
-            return rate;
-        } else fseek(f, (long)(n + (n & 1)), SEEK_CUR);
-    }
-bad:
-    fprintf(stderr, "mt_host: %s : WAV PCM 8 ou 16 bits attendu\n", path);
-    fclose(f);
-    return 0;
-}
-
-static void wav16_header(FILE *f, uint32_t samples)
-{
-    uint32_t bytes = samples * 2;
-    fwrite("RIFF", 1, 4, f);
-    uint32_t v[] = { 36 + bytes };
-    fwrite(v, 4, 1, f);
-    fwrite("WAVEfmt ", 1, 8, f);
-    uint32_t fmt_len = 16, rate = TAPE_OUT_RATE, byte_rate = TAPE_OUT_RATE * 2;
-    uint16_t pcm = 1, ch = 1, align = 2, bits = 16;
-    fwrite(&fmt_len, 4, 1, f); fwrite(&pcm, 2, 1, f); fwrite(&ch, 2, 1, f);
-    fwrite(&rate, 4, 1, f); fwrite(&byte_rate, 4, 1, f); fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f);
-    fwrite("data", 1, 4, f);
-    fwrite(&bytes, 4, 1, f);
-}
 
 static int write_vdu_text(const char *path)
 {
@@ -415,25 +342,30 @@ int main(int argc, char **argv)
             return 1;
         mt_enable_tanex(&h.mt, trom);
     }
+    neo_storage_set(NEO_VOL_USB, "Dossier", &neo_storage_posix_ops, "");
+    if (net_server && mount_net(net_server))
+        return 1;
     tp_init(&tape);
     if (tape_in_path || tape_out_path) {
         if (!h.mt.tanex) { fprintf(stderr, "mt_host: la cassette demande --tanex\n"); return 1; }
         mt_attach_tape(&h.mt, &tape);
     }
     if (tape_in_path) {
-        uint32_t rate = load_wav(tape_in_path);
-        if (!rate) return 1;
-        tp_insert(&tape, tape_read, NULL, rate);
+        if (!neo_file_open_path(&tape_in_file, tape_in_path, NEO_READ) ||
+            !wv_open(&tape_in, neo_file_read_cb, &tape_in_file, tape_in_file.size)) {
+            fprintf(stderr, "mt_host: %s : WAV PCM 8 ou 16 bits attendu\n", tape_in_path);
+            return 1;
+        }
+        tp_insert(&tape, wv_sample, &tape_in, tape_in.rate);
     }
     if (tape_out_path) {
-        tape_out = fopen(tape_out_path, "wb");
-        if (!tape_out) { fprintf(stderr, "mt_host: impossible de créer %s\n", tape_out_path); return 1; }
-        wav16_header(tape_out, 0);
-        tp_record(&tape, tape_write, NULL, TAPE_OUT_RATE);
+        if (!neo_file_open_path(&tape_out_file, tape_out_path, NEO_WRITE | NEO_CREATE) ||
+            !wv_create(&tape_out, neo_file_write_cb, &tape_out_file, TAPE_OUT_RATE)) {
+            fprintf(stderr, "mt_host: impossible de créer %s\n", tape_out_path);
+            return 1;
+        }
+        tp_record(&tape, wv_put, &tape_out, TAPE_OUT_RATE);
     }
-    neo_storage_set(NEO_VOL_USB, "Dossier", &neo_storage_posix_ops, "");
-    if (net_server && mount_net(net_server))
-        return 1;
     bool any_disk = false;
     for (int d = 0; d < TD_UNITS; d++) any_disk |= disk_arg[d] != NULL;
     if (tandos_path || any_disk) {
@@ -493,18 +425,18 @@ int main(int argc, char **argv)
     }
     if (trace) fclose(trace);
     if (ay_log) fclose(ay_log);
-    if (tape_out) {
-        fseek(tape_out, 0, SEEK_SET);
-        wav16_header(tape_out, tape_out_n);
-        fclose(tape_out);
+    if (tape_out_file.h && (!wv_close(&tape_out) || !neo_file_close(&tape_out_file))) {
+        fprintf(stderr, "mt_host: écriture de la cassette impossible\n");
+        tape_failed = true;
     }
+    neo_file_close(&tape_in_file);
     if (wav) {
         fseek(wav, 0, SEEK_SET);
         wav_header(wav, wav_samples);
         fclose(wav);
     }
 
-    int rc = 0;
+    int rc = tape_failed ? 1 : 0;
     if (text_out && write_screen_text(text_out)) rc = 1;
     if (pgm_out && write_pgm(pgm_out)) rc = 1;
     if (vdu_out) {

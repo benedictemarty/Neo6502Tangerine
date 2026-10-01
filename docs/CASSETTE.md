@@ -2,7 +2,9 @@
 
 **Émulée depuis v0.17.0** (`src/tape.c`, câblage de MAME) : sortie = PB7 de la VIA n° 1 (±pleine échelle),
 entrée = CB2 de la même VIA, échantillonnée à 20 kHz avec un seuil de ±0,07 (hystérésis), moteurs non suivis.
-`mt_host --tape-out F.wav` (16 bits, 44 100 Hz), `--tape-in F.wav` (PCM 8/16 bits), `--tape-at C`.
+`mt_host --tape-out F.wav` (16 bits, 44 100 Hz), `--tape-in F.wav` (PCM 8/16 bits, aussi `net:/…`), `--tape-at C`.
+Firmware (v0.18.0) : menu F1, entrées « lecture » (bande `.wav` de la clé ou du réseau) et « enregistrement »
+(`K7_NNN.WAV` sur la clé, 22 050 Hz) ; non essayé sur la carte.
 Vérifié sur PC : `D400,40F,TEST` écrit un fichier (tonalités de 314 et 626 cycles), `F,TEST` le relit à
 l'identique, en CUTS et en vitesse rapide (`F`). **Pas de comparaison avec MAME** : MAME tourne ici sans
 clavier (`ascii_v1.bin` absent), on ne peut pas y taper les commandes d'XBUG.
