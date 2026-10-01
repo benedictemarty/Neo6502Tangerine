@@ -210,11 +210,14 @@ MT_HOT bool mt_tick(mt_machine *m, int cycles)
     return true;
 }
 
-/* Ligne d'un caractère chunky : 4 bandes de 4 lignes, 2 blocs de 4 pixels par bande. */
+/* Ligne d'un caractère chunky : 4 bandes de 4 lignes, 2 blocs de 4 pixels par bande (00 vide, 01 gauche,
+ * 10 droite, 11 plein). Calculée sans table : une table constante serait en flash sur le RP2040, lue par
+ * le cœur 1 (vidéo) à chaque case chunky ; ces lectures XIP s'allongent quand le cœur 0 sollicite la flash
+ * et font arriver la ligne en retard (traits rouges en jeu, trouvé par tools/core1_flash.py de reload). */
 MT_HOT static uint8_t chunky_row(uint8_t code, int row)
 {
-    static const uint8_t pattern[4] = { 0x00, 0xF0, 0x0F, 0xFF };
-    return pattern[(code >> ((row / 4) * 2)) & 3];
+    unsigned p = (code >> ((row / 4) * 2)) & 3;
+    return (uint8_t)(((p & 1) ? 0xF0 : 0) | ((p & 2) ? 0x0F : 0));
 }
 
 MT_HOT void mt_render_line(const mt_machine *m, int y, uint8_t *bytes)

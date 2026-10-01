@@ -103,14 +103,25 @@ lecture de la RAM vidéo dans `state` et frappe déposée dans la file de touche
 | Image HDMI (800×480 à 295,2 MHz) | ✅ constaté par bmarty sur son écran |
 | Clavier USB physique | ✅ constaté par bmarty |
 
-### Son : limites connues de l'AY du socle (signalées à la session reload-emulator)
+### Traits rouges en jeu (v0.10.1)
 
-- L'AY (`ay38910psg.h`) avance ses compteurs **tous les 64 cycles, de 8** : une demi-période ne vaut qu'un
+Signalés de nouveau par bmarty pendant les jeux. `tools/core1_flash.py` (reload-emulator) a trouvé la table
+des motifs chunky (`pattern` dans `chunky_row`) **en flash**, lue par le cœur 1 à chaque case chunky : les
+jeux (graphismes chunky) déclenchaient des lectures XIP sur le cœur 1, TANBUG (texte) non ; les mesures par la
+sonde de v0.9.4 portaient sur l'écran texte. Corrigé : motif calculé sans table. `make test-core1` vérifie
+désormais qu'aucune fonction ni table du cœur 1 n'est en flash. Compteur `diag_late` : total cumulé des
+hausses du compteur de PicoDVI (mesure commune des projets Neo6502). **Non encore mesuré sur carte.**
+
+### Son : limites de l'AY du socle (signalées, corrigées dans `socle-2026-10-01-4`)
+
+- Jusqu'à `socle-2026-10-01-2`, l'AY (`ay38910psg.h`) avançait ses compteurs **tous les 64 cycles, de 8** : une demi-période ne vaut qu'un
   multiple de 64 cycles. Plafond 750 000 / 128 ≈ 5 859 Hz ; une période de 0 ou 1 (≈ 47 kHz, inaudible sur
   un vrai AY) devient un sifflement à 5,86 kHz ; les aigus sont faussés (période 17 : ≈ 1 953 Hz au lieu de
   2 757). Constaté sur berzerk : mêmes écritures AY que MAME (84/84), fréquences ≈ 2,1 fois plus hautes.
-- L'IRQ DMA d'`audio.c` appelle `memset` (en flash) ; `critical_section_init` prend un verrou « striped »
+- L'IRQ DMA d'`audio.c` appelait `memset` (en flash) ; `critical_section_init` prenait un verrou « striped »
   partagé (cf. Trinity T-77).
+- `socle-2026-10-01-4` (reload `237c17c`, utilisé depuis v0.10.1) : reste du compteur conservé (fréquence moyenne
+  exacte), périodes < 8 mélangées à mi-volume (plus de sifflement), IRQ sans `memset`, verrou réservé.
 
 ## Tester sans carte (`make test-cosim`)
 

@@ -143,6 +143,7 @@ static void __not_in_flash_func(core1_main)(void)
     systick_hw->csr = 0x5;                      /* horloge processeur, sans interruption */
     dvi_register_irqs_this_core(&dvi0, DMA_IRQ_0);
     dvi_start(&dvi0);
+    uint32_t late_prev = 0;
     for (;;) {
         for (int d = 0; d < FRAME_HEIGHT; d++) {
             uint32_t *tmdsbuf;
@@ -152,7 +153,11 @@ static void __not_in_flash_func(core1_main)(void)
             uint32_t dt = (t0 - systick_hw->cvr) & 0x00FFFFFF;
             if (dt > diag_line_max) diag_line_max = dt;
             queue_add_blocking_u32(&dvi0.q_tmds_valid, &tmdsbuf);
-            if (dvi0.late_scanline_ctr) diag_late++;   /* PicoDVI a émis une ligne rouge, pas encore rattrapée */
+            /* Total cumulé des lignes rouges : somme des hausses du compteur de PicoDVI (il redescend quand
+             * le retard est rattrapé). Mesure commune des projets Neo6502 (STRATEGIE, section 3 bis). */
+            uint32_t late = dvi0.late_scanline_ctr;
+            if (late > late_prev) diag_late += late - late_prev;
+            late_prev = late;
         }
         diag_frames++;
     }

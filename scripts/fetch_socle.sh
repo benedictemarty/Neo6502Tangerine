@@ -5,7 +5,7 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RELOAD_DIR="${RELOAD_DIR:-$HOME/reload-emulator}"
-SOCLE_TAG="${SOCLE_TAG:-socle-2026-10-01-2}"
+SOCLE_TAG="${SOCLE_TAG:-socle-2026-10-01-4}"
 OUT="$ROOT/build/socle"
 FILES="src/chips/ay38910psg.h src/devices/hid_media.h platforms/rp2040/src/audio.c platforms/rp2040/src/audio.h"
 git -C "$RELOAD_DIR" rev-parse -q --verify "refs/tags/$SOCLE_TAG" >/dev/null \

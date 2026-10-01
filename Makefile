@@ -8,7 +8,7 @@ PICO_SDK_PATH ?= $(HOME)/pico-sdk
 PICO_BUILD = $(BUILD)/pico
 # Briques du socle Neo6502 (reload-emulator) à une étiquette épinglée (ADR 0004) : scripts/fetch_socle.sh.
 SOCLE = $(BUILD)/socle
-SOCLE_TAG ?= socle-2026-10-01-2
+SOCLE_TAG ?= socle-2026-10-01-4
 CORE_SRC = src/microtan.c src/via6522.c src/bulldog.c
 CORE_DEP = $(CORE_SRC) src/microtan.h src/via6522.h src/bulldog.h $(SOCLE)/SOCLE
 CORE_INC = -I$(SOCLE)/src/chips
@@ -17,7 +17,7 @@ PICO_SDK15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/pico-sdk
 PICO_TINYUSB15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/tinyusb
 BUILD   := build
 
-.PHONY: all references roms socle host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
+.PHONY: all references roms socle test-core1 host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
 
 all: test
 
@@ -91,6 +91,9 @@ cosim:
 test-cosim: firmware cosim $(BUILD)/mt_host
 	./tests/test_cosim.sh
 
+test-core1: firmware
+	./tests/test_core1_flash.sh
+
 test-roms:
 	./tests/test_roms.sh
 
@@ -103,7 +106,7 @@ test-host: $(BUILD)/mt_host
 test-golden: $(BUILD)/mt_host
 	./tests/test_golden_mame.sh
 
-test: test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim firmware-sdk15
+test: test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim test-core1 firmware-sdk15
 
 clean:
 	rm -rf $(BUILD)
