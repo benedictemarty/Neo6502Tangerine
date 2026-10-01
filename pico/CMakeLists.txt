@@ -79,6 +79,7 @@ add_executable(microtan
     ${MT_ROOT}/src/bulldog.c
     ${MT_ROOT}/src/mpvdu.c
     ${MT_ROOT}/src/teletext.c
+    ${MT_ROOT}/src/tandos.c
     ${MT_SOCLE}/platforms/rp2040/src/audio.c
     ${MT_ROOT}/src/hid_keys.c
     ${MT_ROOT}/src/scale.c
@@ -92,6 +93,7 @@ target_include_directories(microtan PRIVATE
     ${MT_ROOT}/src
     ${MT_SOCLE}/src/chips
     ${MT_SOCLE}/src/systems
+    ${MT_SOCLE}/src
     ${MT_SOCLE}/platforms/rp2040/src
     ${PICODVI_PATH}/software/include)
 
@@ -108,7 +110,7 @@ target_compile_definitions(microtan PRIVATE
 # Avertissements bloquants pour notre code seulement (pas pour PicoDVI ni le SDK).
 # Rendu du cœur 1 : pas de table de saut (switch), qui serait en flash.
 set_source_files_properties(${MT_ROOT}/src/teletext.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-fno-jump-tables")
-set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/mpvdu.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
+set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/mpvdu.c ${MT_ROOT}/src/tandos.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 
 target_link_libraries(microtan

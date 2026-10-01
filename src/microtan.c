@@ -35,6 +35,8 @@ void mt_reset(mt_machine *m)
     m->nmi_countdown = -1;
     if (m->sound)
         bd_reset(&m->snd);
+    if (m->disk)
+        td_reset(m->disk);
     if (m->tanex) {
         via_reset(&m->via[0]);
         via_reset(&m->via[1]);
@@ -52,6 +54,12 @@ void mt_enable_sound(mt_machine *m, uint32_t sample_rate_q8, bd_sample_fn on_sam
 {
     m->sound = true;
     bd_init(&m->snd, sample_rate_q8, on_sample, user);
+}
+
+void mt_enable_tandos(mt_machine *m, tandos *t, const uint8_t *rom)
+{
+    td_init(t, rom);
+    m->disk = t;
 }
 
 void mt_enable_tanex(mt_machine *m, const uint8_t *rom)
@@ -115,6 +123,8 @@ MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)
         return m->rom[addr - MT_ROM_BASE];
     if (m->colour_vdu && mv_owns(addr))
         return mv_read(&m->cvdu, addr);
+    if (m->disk && td_owns(addr))
+        return td_peek(m->disk, addr);
     if (is_ram(m, addr))
         return m->mem[addr];
     if (m->sound && addr >= 0xBC00 && addr <= 0xBC03)
@@ -150,6 +160,8 @@ MT_HOT uint8_t mt_read(mt_machine *m, uint16_t addr)
     }
     if (m->sound && addr >= 0xBC00 && addr <= 0xBC03)
         return bd_read(&m->snd, addr);
+    if (m->disk && td_owns(addr))
+        return td_read(m->disk, addr);
     switch (tanex_io(m, addr)) {
     case 0: return via_read(&m->via[0], (uint8_t)addr);
     case 2: return via_read(&m->via[1], (uint8_t)addr);
@@ -164,6 +176,10 @@ MT_HOT void mt_write(mt_machine *m, uint16_t addr, uint8_t value)
 {
     if (m->sound && addr >= 0xBC00 && addr <= 0xBC03) {
         bd_write(&m->snd, addr, value);
+        return;
+    }
+    if (m->disk && td_owns(addr)) {
+        td_write(m->disk, addr, value);
         return;
     }
     switch (tanex_io(m, addr)) {
@@ -200,7 +216,8 @@ MT_HOT void mt_key(mt_machine *m, uint8_t ascii)
 
 MT_HOT bool mt_irq(const mt_machine *m)
 {
-    return m->kbd_int || (m->tanex && (via_irq(&m->via[0]) || via_irq(&m->via[1])));
+    return m->kbd_int || (m->tanex && (via_irq(&m->via[0]) || via_irq(&m->via[1]))) ||
+           (m->disk && td_irq(m->disk));
 }
 
 MT_HOT bool mt_tick(mt_machine *m, int cycles)
@@ -213,6 +230,9 @@ MT_HOT bool mt_tick(mt_machine *m, int cycles)
     if (m->sound)
         for (int i = 0; i < cycles; i++)
             bd_tick(&m->snd);
+    if (m->disk)
+        for (int i = 0; i < cycles; i++)
+            td_tick(m->disk);
     if (m->nmi_countdown < 0)
         return false;
     m->nmi_countdown -= cycles;

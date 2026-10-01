@@ -16,6 +16,7 @@
  *   $C000-$F7FF  ROM de TANEX (BASIC, Toolkit, XBUG : 14 Ko)
  *
  * Avec la carte son Bulldog (mt_enable_sound, voir bulldog.h) : $BC00-$BC03, deux AY-3-8910.
+ * Avec TANDOS (mt_enable_tandos, voir tandos.h) : $A800-$BBFF (ROM, RAM ; inhibe la RAM système), $BF90-$BF9F.
  */
 #ifndef MICROTAN_H
 #define MICROTAN_H
@@ -26,6 +27,7 @@
 #include "via6522.h"
 #include "bulldog.h"
 #include "mpvdu.h"
+#include "tandos.h"
 
 #define MT_ROM_BASE      0xF800
 #define MT_ROM_SIZE      0x0800
@@ -64,6 +66,7 @@ typedef struct {
     mpvdu    cvdu;
     bool     sound;                 /* carte son Bulldog présente */
     bulldog  snd;
+    tandos  *disk;                  /* carte TANDOS (fournie par l'appelant), NULL : absente */
     /* Amorce de démarrage d'un instantané sur un vrai 6502 (voir snapshot.h) : vecteur de reset servi,
      * code servi en lecture seule, octet de pile restauré quand le 6502 atteint exit_pc. */
     int32_t  boot_vector;           /* < 0 : vecteur de la ROM */
@@ -82,6 +85,8 @@ void    mt_enable_tanex(mt_machine *m, const uint8_t *rom);
 /* Ajoute la Colour VDU (Mousepacket) : $A000-$A7FF, prioritaire sur la RAM système. */
 void    mt_enable_colour_vdu(mt_machine *m);
 void    mt_enable_sound(mt_machine *m, uint32_t sample_rate_q8, bd_sample_fn on_sample, void *user);
+/* Ajoute TANDOS : `t` (initialisé ici avec la ROM de 4 Ko) reste à l'appelant (gros : cache de piste). */
+void    mt_enable_tandos(mt_machine *m, tandos *t, const uint8_t *rom);
 
 uint8_t mt_read(mt_machine *m, uint16_t addr);   /* accès CPU, avec effets de bord */
 uint8_t mt_peek(const mt_machine *m, uint16_t addr); /* lecture sans effet de bord */

@@ -17,6 +17,10 @@ make host
 | `--no-keyboard` | pas de clavier : `$BFF3` lit `$7F` (connecteur vide de MAME) |
 | `--sound` | carte son Bulldog (2 × AY-3-8910 en `$BC00-$BC03`) |
 | `--colour-vdu` | Colour VDU de Mousepacket (`$A000-$A7FF`, MC6845 en `$A7F0`/`$A7F1`) : TANBUG V3B y affiche « TANBUG V3B » en 64 colonnes |
+| `--tandos F` | carte TANDOS avec la ROM `F` (4 Ko, défaut `roms/tandos.rom` si `--disk` seul) ; exige TANBUG V3B pour être vue |
+| `--disk U[/S]:F` | image `.img` dans l'unité TANDOS `U` (0-7 = lecteur × 2 + face), `S` = 9 ou 10 secteurs par piste (défaut : d'après la taille) ; lue en mémoire |
+| `--save-disks` | réécrit à la fin les images modifiées (sinon un avertissement) |
+| `--vdu-text F` | texte de la Colour VDU (R6 rangées de R1 caractères depuis R12-R13) |
 | `--screenshot-vdu F` | écran de la Colour VDU en PPM 768 × 500, 8 couleurs (rendu SAA5050, `src/teletext.c`) |
 | `--wav F` | sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique `--sound` |
 | `--ay-log F` | journal des écritures `$BC00-$BC03` (cycle, adresse, valeur) |
@@ -27,6 +31,17 @@ make host
 | `--screenshot F` | écran en PGM 256×256 |
 | `--trace F` | une ligne par instruction : PC, registres, cycles |
 | `--dump-ram F` | 64 Ko vus par le CPU, sans effet de bord |
+
+## TANDOS
+
+```bash
+cp references/microtan65/disks/tandos_master.img maitre.img
+./build/mt_host --rom roms/mt65/tanbug3b.k3 --tanex roms/mt65/tanex.rom --colour-vdu \
+    --tandos roms/tandos.rom --disk 0:maitre.img --cycles 8000000 --type-at '2000000:DIR\n' --vdu-text dir.txt
+```
+
+Disquette neuve : `head -c 184320 /dev/zero > neuve.img`, puis `--disk 1/9:neuve.img --save-disks` et
+`FORMAT 1:`, RETURN, `INIT 1:`, RETURN, nom (voir `tests/test_host.sh`). FORMAT dure ~60 M cycles.
 
 ## ROMs moniteur
 

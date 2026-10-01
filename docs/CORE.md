@@ -70,6 +70,30 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
   curseur R14-R15 du MC6845 (lignes R10-R11, modes de clignotement de R10).
 - Police : Bedstead redessine le SAA5050, ce n'est pas la ROM d'origine (non disponible).
 
+## TANDOS (`src/tandos.c`, d'après MAME `tandos.cpp`, `wd_fdc.cpp` ; WD1793 du socle)
+
+- ROM de 4 Ko (2732) : `$B000-$B7FF` TANDOS (moitié basse), `$A800-$AFFF` DBASIC (moitié haute, A12 ignorée) ;
+  1 Ko de RAM en `$B800-$BBFF` ; RAM système inhibée de `$A800` à `$BBFF`. WD1793 en `$BF90-$BF93`.
+- `$BF94`/`$BF96` : écriture = contrôle (bit 0 IRQ permise, bits 2-3 lecteur, bit 4 face, bit 5 densité,
+  bit 6 tête, bit 7 DRQ vers SO) ; lecture = DRQ (7), HLD (6), contrôle & `$3E`, INTRQ (0). `$BF95`, `$BF97`,
+  `$BF98-$BF9F` (GPIB absent) lisent `$FF`. Reset : contrôle à 0.
+- INTRQ -> IRQ si le bit 0 est mis. DRQ -> SO non câblé (SOB n'est pas relié au RP2040) : la ROM interroge
+  `$BF94` bit 7. HLD comme MAME : type I selon le bit h, types II/III la lèvent, tombe après 15 tours sans
+  commande (3 s) ; sans HLD, TANDOS attend ~1,1 s avant chaque commande.
+- Contrôleur : `wd1793.h` + `oric_dsk.h` du socle (inchangés), horloge de 4/3 µs par cycle de 750 kHz.
+- **Unités logiques 0-7 = lecteur × 2 + face** (table ROM `$B1CB`, comme geo255) ; chaque unité est une image
+  `.img` brute simple face (secteurs de 256 octets numérotés depuis 1). Les deux unités d'un lecteur forment un
+  disque MFM_DISK virtuel double face de 85 pistes (course de la tête), pistes synthétisées à la lecture
+  (CRC compris) et rangées dans l'image à l'écriture ; unité absente : lecteur non prêt (« No drive ? »).
+- Géométrie d'après la taille comme geo255 (10 secteurs, sinon 9 ; 35 à 80 pistes) ou imposée
+  (`td_insert(..., sectors, ...)`) : 80 × 9 (184 320 octets) se lirait 72 × 10.
+- FORMAT de TANDOS 65 v1.0 écrit des pistes **FM** de **9** secteurs (pas d'octets A1) et **81** pistes (0 à
+  80) : l'analyse des pistes écrites accepte les marques FM ; le cache de piste est relu après un WRITE TRACK ;
+  les pistes au-delà de l'image se lisent formatées et vides, ce qu'on y écrit est perdu. La disquette maître
+  publiée a 10 secteurs par piste (versions suivantes de TANDOS, voir MATERIEL.md).
+- Validé avec TANBUG V3B + TANEX + Colour VDU : DIR de la disquette maître, REN (un octet change), FORMAT,
+  INIT et DIR d'une disquette neuve (718 pages). Pas de comparaison MAME (la Colour VDU y plante).
+
 ## Écarts connus avec MAME
 
 - MAME remplit la RAM vidéo au hasard au démarrage ; le cœur la met à zéro (déterminisme).

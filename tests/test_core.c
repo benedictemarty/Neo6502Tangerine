@@ -316,6 +316,228 @@ static void test_colour_vdu(void)
 }
 
 /* Avec les vraies ROMs : vecteurs de TANBUG V3B (NMI et IRQ passent par la page zéro). */
+/* ---- TANDOS ---- */
+
+static tandos td;
+static uint8_t td_rom[TD_ROM_SIZE];
+static uint8_t disk[80 * 10 * 256];
+
+static uint8_t disk_byte(int t, int s, int i) { return (uint8_t)(t * 7 + s * 13 + i); }
+
+static void tandos_setup(bool with_disk, bool wp)
+{
+    for (int i = 0; i < TD_ROM_SIZE; i++) td_rom[i] = (uint8_t)(i * 3 + (i >> 8));
+    for (int t = 0; t < 80; t++)
+        for (int s = 0; s < 10; s++)
+            for (int i = 0; i < 256; i++) disk[(t * 10 + s) * 256 + i] = disk_byte(t, s + 1, i);
+    mt_init(&m, rom, charset, 0xBC00);
+    mt_enable_tandos(&m, &td, td_rom);
+    if (with_disk) CHECK(td_insert(&td, 0, disk, sizeof disk, 0, wp));
+}
+
+/* Attend INTRQ ($BF94 bit 0) ou DRQ (bit 7), au plus `max` cycles ; renvoie l'état de la carte. */
+static uint8_t td_wait(uint8_t mask, long max)
+{
+    for (long c = 0; c < max; c++) {
+        uint8_t st = mt_read(&m, 0xBF94);
+        if (st & mask) return st;
+        mt_tick(&m, 1);
+    }
+    return 0;
+}
+
+static void td_cmd(uint8_t cmd)
+{
+    mt_write(&m, 0xBF90, cmd);
+    mt_tick(&m, 1);
+}
+
+static void test_tandos_map(void)
+{
+    tandos_setup(false, false);
+    CHECK(mt_read(&m, 0xB000) == td_rom[0x000]);      /* TANDOS : moitié basse de l'EPROM */
+    CHECK(mt_read(&m, 0xB7FF) == td_rom[0x7FF]);
+    CHECK(mt_read(&m, 0xA800) == td_rom[0x800]);      /* DBASIC : moitié haute (A12 ignorée) */
+    CHECK(mt_read(&m, 0xAFFF) == td_rom[0xFFF]);
+    mt_write(&m, 0xB000, (uint8_t)~td_rom[0]);
+    CHECK(mt_read(&m, 0xB000) == td_rom[0]);           /* ROM */
+    CHECK(m.mem[0xB000] == 0);                         /* RAM système inhibée */
+    mt_write(&m, 0xB800, 0x5A);
+    mt_write(&m, 0xBBFF, 0xA5);
+    CHECK(mt_read(&m, 0xB800) == 0x5A && mt_read(&m, 0xBBFF) == 0xA5);
+    CHECK(m.mem[0xB800] == 0);
+    mt_write(&m, 0xA7FF, 0x11);                        /* sous la carte : RAM système */
+    CHECK(mt_read(&m, 0xA7FF) == 0x11);
+    CHECK(mt_read(&m, 0xBF95) == 0xFF && mt_read(&m, 0xBF97) == 0xFF);
+    CHECK(mt_read(&m, 0xBF98) == 0xFF && mt_read(&m, 0xBF9F) == 0xFF);   /* GPIB absent */
+    mt_write(&m, 0xBF91, 0x27);
+    mt_write(&m, 0xBF92, 0x05);
+    CHECK(mt_read(&m, 0xBF91) == 0x27 && mt_read(&m, 0xBF92) == 0x05);
+    CHECK(mt_peek(&m, 0xBF91) == 0x27);
+    m.disk = NULL;                                     /* sans la carte : bus ouvert en $BF90 */
+    CHECK(mt_read(&m, 0xBF91) == 0xFF);
+}
+
+static void test_tandos_control(void)
+{
+    tandos_setup(false, false);
+    CHECK(mt_read(&m, 0xBF94) == 0x00);
+    mt_write(&m, 0xBF94, 0xFF);
+    CHECK((mt_read(&m, 0xBF94) & 0x3E) == 0x3E);       /* bits 5-1 relus */
+    CHECK(td.fdc.drive == 3 && td.fdc.side == 1);
+    mt_write(&m, 0xBF96, 0x08);                        /* miroir en $BF96 : lecteur 2, face 0 */
+    CHECK(td.fdc.drive == 2 && td.fdc.side == 0);
+    CHECK(mt_read(&m, 0xBF96) == mt_read(&m, 0xBF94));
+    mt_reset(&m);
+    CHECK(td.control == 0 && td.fdc.drive == 0);
+}
+
+static void test_tandos_no_disk(void)
+{
+    tandos_setup(false, false);
+    td_cmd(0x80);                                      /* lecture sans disquette : fin immédiate */
+    CHECK(td_wait(0x01, 100) & 0x01);
+    CHECK(!mt_irq(&m));                                /* IRQ non permise (bit 0 du contrôle) */
+    mt_write(&m, 0xBF94, 0x01);
+    CHECK(mt_irq(&m));
+    CHECK(mt_read(&m, 0xBF90) & 0x80);                 /* NOT READY ; la lecture acquitte INTRQ */
+    CHECK(!mt_irq(&m));
+    CHECK(!td_insert(&td, 1, disk, 1000, 0, false));      /* géométrie inconnue */
+    CHECK(td_insert(&td, 1, disk, 35 * 9 * 256, 0, false));
+    CHECK(td_unit(&td, 1)->spt == 9 && td_unit(&td, 1)->tracks == 35);
+    CHECK(td_insert(&td, 1, disk, 40 * 9 * 256, 0, false));   /* ambigu : lu comme 36 x 10 (geo255) */
+    CHECK(td_unit(&td, 1)->spt == 10 && td_unit(&td, 1)->tracks == 36);
+    CHECK(!td_insert(&td, 1, disk, 34 * 10 * 256, 0, false));
+    CHECK(td_insert(&td, 1, disk, 80 * 9 * 256, 0, false) && td_unit(&td, 1)->spt == 10);   /* 72 x 10 */
+    CHECK(td_insert(&td, 1, disk, 80 * 9 * 256, 9, false) && td_unit(&td, 1)->tracks == 80);
+    CHECK(!td_insert(&td, 1, disk, 35 * 9 * 256, 10, false));
+    CHECK(td_insert(&td, 1, disk, sizeof disk, 0, false) && td_unit(&td, 1)->tracks == 80);
+}
+
+static void test_tandos_read_write(void)
+{
+    tandos_setup(true, false);
+    td_cmd(0x08);                                      /* RESTORE, tête chargée (h) */
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK(td.hld && (mt_read(&m, 0xBF94) & 0x40));
+    CHECK(mt_read(&m, 0xBF90) & 0x04);                 /* piste 0 */
+    mt_write(&m, 0xBF93, 5);
+    td_cmd(0x1C);                                      /* SEEK piste 5 avec vérification */
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK((mt_read(&m, 0xBF90) & 0x10) == 0 && mt_read(&m, 0xBF91) == 5);
+
+    mt_write(&m, 0xBF92, 3);
+    td_cmd(0x80);                                      /* READ SECTOR 5/3, attente active sur $BF94 bit 7 */
+    int ok = 0;
+    for (int i = 0; i < 256; i++) {
+        if (!(td_wait(0x80, 1000) & 0x80)) break;
+        ok += mt_read(&m, 0xBF93) == disk_byte(5, 3, i);
+    }
+    CHECK(ok == 256);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK(mt_read(&m, 0xBF90) == 0x00);
+
+    mt_write(&m, 0xBF92, 10);
+    td_cmd(0xA0);                                      /* WRITE SECTOR 5/10 */
+    int n = 0;
+    for (int i = 0; i < 256; i++) {
+        if (!(td_wait(0x80, 1000) & 0x80)) break;
+        mt_write(&m, 0xBF93, (uint8_t)(0xFF - i));
+        n++;
+    }
+    CHECK(n == 256);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK(mt_read(&m, 0xBF90) == 0x00);
+    CHECK(td_unit(&td, 0)->modified);
+    CHECK(disk[(5 * 10 + 9) * 256] == 0xFF && disk[(5 * 10 + 9) * 256 + 255] == 0x00);
+    CHECK(disk[(5 * 10 + 8) * 256] == disk_byte(5, 9, 0));   /* secteur voisin intact */
+
+    mt_write(&m, 0xBF92, 11);
+    td_cmd(0x80);                                      /* secteur 11 absent : RECORD NOT FOUND */
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK(mt_read(&m, 0xBF90) & 0x10);
+
+    /* Piste 82, au-delà de l'image de 80 pistes : formatée et vide (FORMAT de TANDOS écrit la piste 80). */
+    mt_write(&m, 0xBF93, 82);
+    td_cmd(0x18);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    mt_write(&m, 0xBF92, 1);
+    td_cmd(0x80);
+    int z = 0;
+    for (int i = 0; i < 256; i++) {
+        if (!(td_wait(0x80, 1000) & 0x80)) break;
+        z += mt_read(&m, 0xBF93) == 0;
+    }
+    CHECK(z == 256);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK(mt_read(&m, 0xBF90) == 0x00);
+    mt_write(&m, 0xBF94, 0x10);                        /* face 1 (unité 1) absente : lecteur non prêt */
+    td_cmd(0x80);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK(mt_read(&m, 0xBF90) & 0x80);
+    mt_write(&m, 0xBF94, 0x00);
+
+    /* Tête déchargée après 15 tours sans commande (MAME wd_fdc, hld_timeout du WD1793). */
+    CHECK(td.hld);
+    mt_tick(&m, TD_HLD_CYCLES - 10);
+    CHECK(td.hld);
+    mt_tick(&m, 20);
+    CHECK(!td.hld && !(mt_read(&m, 0xBF94) & 0x40));
+    td_cmd(0x00);                                      /* RESTORE sans h : tête non chargée */
+    CHECK(!td.hld);
+}
+
+static void test_tandos_write_protect_and_format(void)
+{
+    tandos_setup(true, true);
+    td_cmd(0xA0);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    CHECK(mt_read(&m, 0xBF90) & 0x40);                 /* protégée en écriture */
+    CHECK(!td_unit(&td, 0)->modified);
+
+    /* WRITE TRACK (formatage) de la piste 2 : 10 secteurs remplis de $E5, rangés dans l'image. */
+    tandos_setup(true, false);
+    mt_write(&m, 0xBF93, 2);
+    td_cmd(0x18);
+    CHECK(td_wait(0x01, 1000) & 0x01);
+    uint8_t fmt[4000];
+    int k = 0;
+    for (int s = 1; s <= 10; s++) {
+        for (int i = 0; i < 12; i++) fmt[k++] = 0x00;
+        for (int i = 0; i < 3; i++) fmt[k++] = 0xF5;
+        fmt[k++] = 0xFE; fmt[k++] = 2; fmt[k++] = 0; fmt[k++] = (uint8_t)s; fmt[k++] = 1; fmt[k++] = 0xF7;
+        for (int i = 0; i < 22; i++) fmt[k++] = 0x4E;
+        for (int i = 0; i < 12; i++) fmt[k++] = 0x00;
+        for (int i = 0; i < 3; i++) fmt[k++] = 0xF5;
+        fmt[k++] = 0xFB;
+        for (int i = 0; i < 256; i++) fmt[k++] = 0xE5;
+        fmt[k++] = 0xF7;
+        for (int i = 0; i < 24; i++) fmt[k++] = 0x4E;
+    }
+    td_cmd(0xF0);
+    int i = 0;
+    for (;;) {
+        uint8_t st = td_wait(0x81, 1000);
+        if (!st || (st & 0x01)) break;
+        mt_write(&m, 0xBF93, i < k ? fmt[i] : 0x4E);
+        i++;
+    }
+    CHECK(i > k);
+    CHECK((mt_read(&m, 0xBF90) & 0x5C) == 0);
+    int e5 = 0;
+    for (int j = 0; j < 10 * 256; j++) e5 += disk[2 * 10 * 256 + j] == 0xE5;
+    CHECK(e5 == 10 * 256);
+    CHECK(disk[3 * 10 * 256] == disk_byte(3, 1, 0));   /* piste suivante intacte */
+    mt_write(&m, 0xBF92, 7);
+    td_cmd(0x80);                                      /* relecture du secteur formaté */
+    int ok = 0;
+    for (int j = 0; j < 256; j++) {
+        if (!(td_wait(0x80, 1000) & 0x80)) break;
+        ok += mt_read(&m, 0xBF93) == 0xE5;
+    }
+    CHECK(ok == 256);
+}
+
 static void test_real_rom(void)
 {
     uint8_t r[MT_ROM_SIZE], c[MT_CHARSET_SIZE];
@@ -354,6 +576,11 @@ int main(void)
     test_boot_stub();
     test_sound();
     test_colour_vdu();
+    test_tandos_map();
+    test_tandos_control();
+    test_tandos_no_disk();
+    test_tandos_read_write();
+    test_tandos_write_protect_and_format();
     test_real_rom();
     printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
