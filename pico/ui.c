@@ -1,0 +1,271 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pico/stdlib.h"
+#include "hardware/sync.h"
+
+#define NEO_STORAGE_IMPL
+#include "devices/neo_storage.h"
+#define NEO_TNFS_IMPL
+#include "devices/neo_tnfs.h"
+#define NEO_ESP_AT_IMPL
+#include "devices/neo_esp_at.h"
+#define NEO_DGRAM_SERIAL_IMPL
+#include "devices/neo_dgram_serial.h"
+
+#include "ui.h"
+
+/* Socle : clé USB (msc_app.c, neo_storage_fatfs.c) et modem (neo_cdc_serial.c) */
+extern bool msc_inquiry_complete;
+extern void msc_poll(void);
+extern const neo_storage_ops_t neo_storage_fatfs_ops;
+bool neo_cdc_ready(void);
+bool neo_cdc_port_ready(int port);
+uint32_t neo_cdc_mount_count(void);
+bool neo_cdc_write(void *ctx, const uint8_t *p, int n);
+int neo_cdc_read_byte(void *ctx, uint32_t timeout_us);
+
+volatile bool osd_visible;
+osd_surface_t osd_surfaces[2];
+volatile int osd_front;
+extern volatile uint32_t diag_frames;           /* images du cœur 1 (main.c) */
+
+static mt_menu menu;
+static dk_set disks;
+static bool usb_mounted;
+static bool dirty = true;                       /* surface à redessiner */
+
+/* Touches du menu : posées par les rappels USB, traitées par ui_poll */
+static volatile uint16_t keys[16];
+static volatile uint32_t key_head, key_tail;
+
+static void push_key(int k)
+{
+    if (key_tail - key_head < 16) { keys[key_tail % 16] = (uint16_t)k; key_tail++; }
+}
+
+void ui_toggle(void)
+{
+    if (!osd_visible) { mm_open(&menu); dirty = true; }
+    osd_visible = !osd_visible;
+}
+
+bool ui_hid_key(uint8_t k)
+{
+    if (!osd_visible) return false;
+    switch (k) {
+    case 0x52: case 0x51: case 0x50: case 0x4F: case 0x4B: case 0x4E: case 0x4A: case 0x4D:
+        push_key(0x100 | k); return true;                       /* flèches, pages, début, fin */
+    case 0x28: case 0x58: push_key(MM_KEY_ENTER); return true;
+    case 0x29: push_key(MM_KEY_ESC); return true;
+    case 0x2A: push_key(MM_KEY_BS); return true;
+    case 0x4C: push_key(MM_KEY_DEL); return true;
+    default: return false;                                      /* lettres : par ui_ascii_key */
+    }
+}
+
+bool ui_ascii_key(int code)
+{
+    if (!osd_visible) return false;
+    if (code > ' ' && code < 0x7F) push_key(code);
+    return true;
+}
+
+/* ---- MICROTAN.CFG (clé USB) ---- */
+
+static char cfg_text[1024];
+
+static void config_load(void)
+{
+    uint32_t n = 0;
+    if (!neo_file_load(NEO_VOL_USB, DK_CONFIG, (uint8_t *)cfg_text, sizeof cfg_text - 1, &n, false)) n = 0;
+    cfg_text[n] = 0;
+    dk_config_parse(&disks, cfg_text);
+    if (disks.card) dk_config_apply(&disks);
+    menu.net_label = disks.net;
+}
+
+static void config_save(void)
+{
+    static char out[1200];
+    if (!usb_mounted) return;
+    int n = dk_config_format(&disks, cfg_text, out, sizeof out);
+    if (n < 0 || (size_t)n >= sizeof cfg_text) { mm_message(&menu, true, "MICROTAN.CFG trop long : non enregistré"); return; }
+    if (!neo_file_save(NEO_VOL_USB, DK_CONFIG, (const uint8_t *)out, (uint32_t)n)) {
+        mm_message(&menu, true, "MICROTAN.CFG : écriture impossible");
+        return;
+    }
+    memcpy(cfg_text, out, (size_t)n);
+    cfg_text[n] = 0;
+}
+
+/* ---- Clé USB ---- */
+
+static void usb_poll(void)
+{
+    msc_poll();
+    if (msc_inquiry_complete && !usb_mounted) {
+        usb_mounted = true;
+        neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_fatfs_ops, "");
+        config_load();
+        printf("Clé USB montée\n");
+        mm_message(&menu, false, "Clé USB montée");
+        dirty = true;
+    } else if (!msc_inquiry_complete && usb_mounted) {
+        usb_mounted = false;
+        if (disks.card) dk_suspend_volume(&disks, NEO_VOL_USB);
+        neo_storage_set(NEO_VOL_USB, "Clé USB", NULL, NULL);
+        mm_message(&menu, true, "Clé USB retirée");
+        dirty = true;
+    }
+    menu.usb = usb_mounted;
+}
+
+/* ---- Réseau net: (TNFS par le modem Wi-Fi Neo6502picowifi, comme l'Oric de reload) ---- */
+
+static neo_esp_t net_esp;
+static neo_dgram_t net_dgram;
+static neo_tnfs_t net_tnfs;
+static uint32_t net_tried;
+
+static void net_poll(void)
+{
+    if (net_tnfs.mounted && !neo_cdc_ready()) {
+        net_tnfs.mounted = false;
+        if (disks.card) dk_suspend_volume(&disks, NEO_VOL_NET);
+        neo_storage_set(NEO_VOL_NET, "Réseau", NULL, NULL);
+        mm_message(&menu, true, "Réseau : modem retiré");
+        dirty = true;
+    }
+    menu.net = net_tnfs.mounted;
+    if (!disks.net[0] || net_tnfs.mounted || !neo_cdc_ready() || neo_cdc_mount_count() == net_tried) return;
+    net_tried = neo_cdc_mount_count();          /* un essai par branchement du modem (bloquant) */
+    char host[DK_PATH_MAX];
+    snprintf(host, sizeof host, "%s", disks.net);
+    char *colon = strchr(host, ':');
+    uint16_t port = colon ? (uint16_t)atoi(colon + 1) : NEO_TNFS_PORT;
+    if (colon) *colon = 0;
+    neo_esp_init(&net_esp, neo_cdc_write, neo_cdc_read_byte, (void *)0);
+    bool relay = neo_cdc_port_ready(1), ok;     /* port TNFS du modem s'il existe, sinon UDP par AT */
+    if (relay) {
+        neo_dgram_init(&net_dgram, neo_cdc_write, neo_cdc_read_byte, (void *)1);
+        neo_tnfs_init(&net_tnfs, neo_dgram_xfer, &net_dgram);
+        ok = neo_esp_set_tnfs(&net_esp, host, port, disks.wifi[0] ? disks.wifi : 0, disks.wifi_pass);
+    } else {
+        neo_tnfs_init(&net_tnfs, neo_esp_xfer, &net_esp);
+        ok = neo_esp_open_udp(&net_esp, host, port, disks.wifi[0] ? disks.wifi : 0, disks.wifi_pass);
+    }
+    ok = ok && neo_tnfs_mount(&net_tnfs, "/", 0, 0);
+    if (ok) {
+        neo_storage_set(NEO_VOL_NET, "Réseau", &neo_storage_tnfs_ops, &net_tnfs);
+        if (disks.card) dk_retry_pending(&disks);
+    }
+    menu.net = ok;
+    printf("Réseau : %s %s (%s)\n", disks.net, ok ? "monté" : "échec", relay ? "port TNFS" : "UDP par AT");
+    mm_message(&menu, !ok, ok ? "Réseau monté" : "Réseau : serveur injoignable");
+    dirty = true;
+}
+
+/* ---- Actions du menu ---- */
+
+static void reinsert(int unit, bool ro, int spt)
+{
+    char path[DK_PATH_MAX];
+    snprintf(path, sizeof path, "%s", disks.unit[unit].path);
+    if (!path[0]) return;
+    if (!dk_insert(&disks, unit, path, ro, spt)) mm_message(&menu, true, "Image introuvable : unité vidée");
+}
+
+static void action(mm_action a)
+{
+    char msg[96];
+    switch (a.type) {
+    case MM_ACT_INSERT:
+        if (dk_insert(&disks, a.unit, menu.files[a.file].name, disks.unit[a.unit].ro, disks.unit[a.unit].spt)) {
+            snprintf(msg, sizeof msg, "Unité %d: %s insérée", a.unit, dk_name(&disks, a.unit));
+            mm_message(&menu, false, msg);
+        } else mm_message(&menu, true, "Image illisible ou de taille inconnue (35 à 80 pistes de 9 ou 10 secteurs)");
+        config_save();
+        break;
+    case MM_ACT_EJECT:
+        dk_eject(&disks, a.unit);
+        snprintf(msg, sizeof msg, "Unité %d: vide", a.unit);
+        mm_message(&menu, false, msg);
+        config_save();
+        break;
+    case MM_ACT_RO:
+        reinsert(a.unit, !disks.unit[a.unit].ro, disks.unit[a.unit].spt);
+        config_save();
+        break;
+    case MM_ACT_GEOMETRY: {
+        int s = disks.unit[a.unit].spt;
+        reinsert(a.unit, disks.unit[a.unit].ro, s == 0 ? 9 : s == 9 ? 10 : 0);
+        config_save();
+        break;
+    }
+    case MM_ACT_RESCAN:
+        if (disks.card) dk_retry_pending(&disks);
+        snprintf(msg, sizeof msg, "%d image(s) trouvée(s)", mm_scan(&menu));
+        mm_message(&menu, false, msg);
+        break;
+    case MM_ACT_GAME:   osd_visible = false; ui_start_game(a.game); break;
+    case MM_ACT_RESET:  osd_visible = false; ui_reset(); break;
+    case MM_ACT_RESUME: osd_visible = false; break;
+    default: break;
+    }
+}
+
+/* ---- Dessin : surface cachée, échangée quand le cœur 1 a fini une image ---- */
+
+static void draw(void)
+{
+    static uint32_t frames_at_swap;
+    if (!dirty || !osd_visible) return;
+    if (diag_frames == frames_at_swap) return;  /* le cœur 1 lit peut-être encore la surface cachée */
+    int back = osd_front ^ 1;
+    mm_draw(&menu, &osd_surfaces[back]);
+    __dmb();
+    osd_front = back;
+    frames_at_swap = diag_frames;
+    dirty = false;
+}
+
+void ui_init(mt_machine *mt, tandos *card, const char *const *games, int ngames)
+{
+    (void)mt;
+    mm_init(&menu);
+    dk_init(&disks, card);
+    menu.disks = card ? &disks : NULL;
+    for (int i = 0; i < ngames && i < MM_GAMES; i++) menu.games[menu.ngames++] = games[i];
+    menu.net_label = disks.net;
+    mm_draw(&menu, &osd_surfaces[0]);
+}
+
+/* Touche posée par la sonde (tools/carte.py menu, quitter) : UI_KEY_TOGGLE = F1, sinon code de touche du menu. */
+#define UI_KEY_TOGGLE 0x1000
+volatile int32_t diag_ui_key = -1;
+
+void ui_poll(void)
+{
+    int32_t k = diag_ui_key;
+    if (k >= 0) {
+        diag_ui_key = -1;
+        if (k == UI_KEY_TOGGLE) ui_toggle();
+        else if (osd_visible) push_key(k);
+    }
+    usb_poll();
+    net_poll();
+    while (key_head != key_tail) {
+        int k = keys[key_head % 16];
+        key_head++;
+        action(mm_key(&menu, k));
+        dirty = true;
+    }
+    if (osd_visible) {                          /* état des unités (erreurs, attente) : rafraîchi régulièrement */
+        static uint32_t last;
+        if (diag_frames - last >= 30) { last = diag_frames; dirty = true; }
+    }
+    draw();
+}

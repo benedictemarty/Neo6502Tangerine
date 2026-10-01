@@ -182,6 +182,8 @@ mm_action mm_key(mt_menu *m, int key)
             return a;
         }
         if (key == MM_KEY_ENTER && m->ngames) { a.type = MM_ACT_GAME; a.game = m->cursor; }
+        int i = (key & 0x5F) - 'A';                        /* lettre du jeu, comme l'ancien menu */
+        if (key >= 'A' && key <= 'z' && i >= 0 && i < m->ngames) { a.type = MM_ACT_GAME; a.game = i; m->cursor = i; }
         return a;
     }
 
@@ -368,7 +370,7 @@ void mm_draw(const mt_menu *m, osd_surface_t *s)
     osd_puts(s, row, LEFT + 30, buf, m->net ? OK : DIM, -1);
     if (m->message[0]) osd_puts(s, OSD_ROWS - 6, LEFT + 2, m->message, m->error ? ERR : OK, WIDTH - 4);
     const char *help = m->page == MM_PAGE_BROWSE ? "Haut, Bas : choisir · lettre : aller à · Entrée : insérer · Échap : retour"
-                     : m->page == MM_PAGE_GAMES  ? "Haut, Bas : choisir · Entrée : lancer · Échap : retour"
+                     : m->page == MM_PAGE_GAMES  ? "Haut, Bas : choisir · Entrée ou lettre : lancer · Échap : retour"
                      : m->disks ? "Haut, Bas : choisir · Entrée : image · Suppr : éjecter · L : lecture seule · G : géométrie · Échap : reprendre"
                                 : "Haut, Bas : choisir · Entrée : valider · Échap : reprendre";
     osd_puts(s, OSD_ROWS - 2, LEFT, help, DIM, WIDTH);

@@ -50,5 +50,7 @@ int  dk_config_format(const dk_set *d, const char *old, char *out, int n);
 void dk_config_apply(dk_set *d);
 /* Réessaie les unités en attente (après le montage de la clé ou du réseau) ; nombre d'insertions réussies. */
 int  dk_retry_pending(dk_set *d);
+/* Volume perdu (clé retirée, modem débranché) : ses unités sont vidées et mises en attente (chemin gardé). */
+int  dk_suspend_volume(dk_set *d, int vol);
 
 #endif

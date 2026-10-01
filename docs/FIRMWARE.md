@@ -78,12 +78,26 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
 - Clavier : les touches entrent dans une file de 16 ; la suivante n'est délivrée qu'après
   l'acquittement de la précédente par TANBUG (écriture `$BFF0`). Lettres en majuscules, Maj pour
   les minuscules, Ctrl+lettre pour les codes de contrôle, Retour arrière = `$7F`.
-- **F1** : menu des jeux intégrés (`.dmp` de `MT_GAMES_DIR`, 14 au plus, lettres A à N) ; le 6502 est
-  tenu en reset (horloge maintenue) tant que le menu est affiché. Une lettre charge le jeu : RAM, puis
-  amorce en `$BF00` (vecteur de reset détourné : LDX/TXS/LDA/PHA/LDA/LDX/LDY/PLP/JMP, `snapshot.h`), puis
-  reset relâché ; l'octet de pile écrasé par PHA est rétabli quand le 6502 atteint le PC du jeu.
-  **Échap** ou **F1** : retour à TANBUG (reset, RAM conservée, écran vidé). **F12** : reset à tout moment
-  (écran vidé). Hors du menu, Échap est une touche du Microtan (code `$1B`), transmise au programme.
+- **F1** : **menu à l'écran** (OSD du socle, `src/mt_menu.c` + `pico/ui.c`, 120 × 34 cellules de 8 × 8 en
+  960 × 544, rendu par le cœur 1 à la place de l'image, police en RAM). Le Microtan **continue de tourner**
+  derrière le menu (l'horloge du 65C02 n'est pas arrêtée : la co-simulation a besoin de cycles de bus) ; le
+  clavier va au menu. Entrées : unités TANDOS 0: à 7: (variante Colour VDU), jeux intégrés (lettres A à N ou
+  Entrée : RAM chargée, amorce en `$BF00` — vecteur de reset détourné, `snapshot.h` —, reset du 65C02), relire
+  la clé et le réseau, réinitialiser, reprendre. **Échap** ou **F1** referme le menu, sans reset.
+  **F12** : reset à tout moment (écran vidé). Hors du menu, Échap est une touche du Microtan (`$1B`).
+- **Disquettes TANDOS** (option CMake `MT_TANDOS`, ON avec `MT_COLOUR_VDU`, car seul TANBUG V3B s'en sert) :
+  dans le menu, une unité (lecteur × 2 + face), Entrée : sélecteur des `.img`/`.dsk` de la **clé USB** (FatFs,
+  `msc_app.c` du socle) et du **réseau** (`net:/…`) ; Suppr : éjecter ; L : lecture seule ; G : géométrie
+  (auto, 9, 10 secteurs). Les images sont lues et écrites **en flux** (une piste par lecture, seuls les secteurs
+  modifiés réécrits) ; pendant un accès, le 65C02 attend (cœur statique). Clé retirée : ses unités passent en
+  attente et reviennent quand elle est rebranchée.
+- **`MICROTAN.CFG`** (racine de la clé, lu au montage, réécrit à chaque changement d'unité) :
+  `uniteN=CHEMIN`, `lectureN=1`, `secteursN=9|10`, `reseau=HÔTE[:PORT]`, `wifi=SSID`, `wifi_mdp=MOT` ;
+  commentaires et clés inconnues conservés.
+- **Réseau `net:`** : serveur TNFS par le modem Wi-Fi **Neo6502picowifi** (Pico W) branché sur le hub USB
+  (`neo_cdc_serial.c`, `neo_esp_at.h`, `neo_dgram_serial.h`, `neo_tnfs.h` du socle ; port TNFS du modem s'il
+  existe, sinon UDP par commandes AT ; voir `docs/RESEAU-NEO6502.md` de reload-emulator). Montage bloquant,
+  une tentative par branchement du modem, si `reseau=` est donné. **Non essayé sur carte.**
 - **Son** (option CMake `MT_SOUND`, ON) : carte Bulldog, 2 × AY-3-8910 en `$BC00-$BC03` à 750 kHz ; sortie PWM
   sur GPIO20 par `audio.c` du socle (22 050 Hz, échantillons à la fréquence réelle de la PWM,
   `audio_pwm_rate_q8`). `audio_init` tourne sur le **cœur 0** (reload : cœur 1) car l'IRQ DMA d'`audio.c` appelle

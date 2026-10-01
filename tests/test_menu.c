@@ -92,6 +92,11 @@ static void test_config(void)
     CHECK(dk.unit[3].pending && !td.drv[1].side[1].present && !strcmp(dk.unit[3].path, "net:/JEUX.IMG"));
     neo_storage_set(NEO_VOL_NET, "Réseau", &neo_storage_mem_ops, &net);
     CHECK(dk_retry_pending(&dk) == 1 && !dk.unit[3].pending && td.drv[1].side[1].present);
+    /* Clé retirée : unités 0 et 1 en attente, l'unité réseau reste ; clé rebranchée : réinsérées. */
+    CHECK(dk_suspend_volume(&dk, NEO_VOL_USB) == 2);
+    CHECK(dk.unit[0].pending && dk.unit[1].pending && !dk.unit[3].pending && !td.drv[0].side[0].present);
+    CHECK(td.drv[1].side[1].present && !strcmp(dk.unit[0].path, "MAITRE.IMG"));
+    CHECK(dk_retry_pending(&dk) == 2 && td.drv[0].side[0].present && td.drv[0].side[1].spt == 9);
     char out[512];
     dk_eject(&dk, 1);
     int n = dk_config_format(&dk, t, out, sizeof out);
@@ -146,6 +151,9 @@ static void test_menu_main(void)
     mm_key(&mm, MM_KEY_DOWN);
     a = mm_key(&mm, MM_KEY_ENTER);
     CHECK(a.type == MM_ACT_GAME && a.game == 1);
+    a = mm_key(&mm, 'a');
+    CHECK(a.type == MM_ACT_GAME && a.game == 0);
+    CHECK(mm_key(&mm, 'C').type == MM_ACT_NONE);                 /* pas de 3e jeu */
     mm_key(&mm, MM_KEY_ESC);
     CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 8);
 

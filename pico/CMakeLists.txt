@@ -45,11 +45,20 @@ option(MT_COLOUR_VDU "Colour VDU de Mousepacket (64 x 25 Télétexte, F2 bascule
 # Jeux .dmp intégrés au firmware (menu F1) ; non versionnés (references/, scripts/fetch_references.sh).
 set(MT_GAMES_DIR ${MT_ROOT}/references/microtan65/programs CACHE PATH "Dossier des jeux .dmp/.m65 à intégrer")
 set(MT_TANEX_ROM ${MT_ROOT}/roms/mt65/tanex.rom CACHE FILEPATH "ROM TANEX 14 Ko ($C000-$F7FF)")
+# TANDOS : seul TANBUG V3B (variante Colour VDU) sait s'en servir.
+if (MT_COLOUR_VDU)
+    set(MT_TANDOS_DEFAULT ON)
+else()
+    set(MT_TANDOS_DEFAULT OFF)
+endif()
+option(MT_TANDOS "Carte TANDOS (WD1793, disquettes .img sur la clé USB ou le réseau net:)" ${MT_TANDOS_DEFAULT})
+set(MT_TANDOS_ROM ${MT_ROOT}/roms/tandos.rom CACHE FILEPATH "ROM TANDOS 4 Ko (DBASIC $A800, TANDOS $B000)")
 
 if (NOT EXISTS ${PICODVI_PATH}/software/libdvi/CMakeLists.txt)
     message(FATAL_ERROR "PicoDVI absent : lancer scripts/fetch_pico_deps.sh")
 endif()
 add_subdirectory(${PICODVI_PATH}/software/libdvi libdvi)
+add_subdirectory(${MT_SOCLE}/platforms/rp2040/lib/fatfs/source fatfs)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 set(MT_ROM_ARGS mt_rom=${MT_ROM}:2048 mt_charset=${MT_CHARSET}:2048)
@@ -57,6 +66,10 @@ set(MT_ROM_DEPS ${MT_ROM} ${MT_CHARSET})
 if (MT_TANEX)
     list(APPEND MT_ROM_ARGS mt_tanex_rom=${MT_TANEX_ROM}:14336)
     list(APPEND MT_ROM_DEPS ${MT_TANEX_ROM})
+endif()
+if (MT_TANDOS)
+    list(APPEND MT_ROM_ARGS mt_tandos_rom=${MT_TANDOS_ROM}:4096)
+    list(APPEND MT_ROM_DEPS ${MT_TANDOS_ROM})
 endif()
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/mt_roms.h
@@ -73,6 +86,7 @@ add_custom_command(
 
 add_executable(microtan
     main.c
+    ui.c
     usb_kbd.c
     ${MT_ROOT}/src/microtan.c
     ${MT_ROOT}/src/via6522.c
@@ -80,6 +94,11 @@ add_executable(microtan
     ${MT_ROOT}/src/mpvdu.c
     ${MT_ROOT}/src/teletext.c
     ${MT_ROOT}/src/tandos.c
+    ${MT_ROOT}/src/disks.c
+    ${MT_ROOT}/src/mt_menu.c
+    ${MT_SOCLE}/platforms/rp2040/src/msc_app.c
+    ${MT_SOCLE}/platforms/rp2040/src/neo_storage_fatfs.c
+    ${MT_SOCLE}/platforms/rp2040/src/neo_cdc_serial.c
     ${MT_SOCLE}/platforms/rp2040/src/audio.c
     ${MT_ROOT}/src/hid_keys.c
     ${MT_ROOT}/src/scale.c
@@ -94,6 +113,7 @@ target_include_directories(microtan PRIVATE
     ${MT_SOCLE}/src/chips
     ${MT_SOCLE}/src/systems
     ${MT_SOCLE}/src
+    ${MT_SOCLE}/platforms/rp2040/lib/fatfs/source
     ${MT_SOCLE}/platforms/rp2040/src
     ${PICODVI_PATH}/software/include)
 
@@ -105,12 +125,17 @@ target_compile_definitions(microtan PRIVATE
     DVI_N_TMDS_BUFFERS=4        # 3 voies (couleur) ; 2 retenus par le pipeline DMA, ~59 µs par tampon
     $<$<BOOL:${MT_TANEX}>:MT_TANEX=1>
     $<$<BOOL:${MT_SOUND}>:MT_SOUND=1>
-    $<$<BOOL:${MT_COLOUR_VDU}>:MT_COLOUR_VDU=1>)
+    $<$<BOOL:${MT_COLOUR_VDU}>:MT_COLOUR_VDU=1>
+    $<$<BOOL:${MT_TANDOS}>:MT_TANDOS=1>
+    NEO_FATFS_FILES=9           # 8 unités TANDOS + MICROTAN.CFG
+    CFG_TUH_CDC=2               # modem Wi-Fi (Neo6502picowifi) : port AT + port TNFS (réseau net:)
+    CFG_TUH_CDC_RX_BUFSIZE=256
+    CFG_TUH_CDC_TX_BUFSIZE=256)
 
 # Avertissements bloquants pour notre code seulement (pas pour PicoDVI ni le SDK).
 # Rendu du cœur 1 : pas de table de saut (switch), qui serait en flash.
 set_source_files_properties(${MT_ROOT}/src/teletext.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-fno-jump-tables")
-set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/mpvdu.c ${MT_ROOT}/src/tandos.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
+set_source_files_properties(main.c ui.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/mpvdu.c ${MT_ROOT}/src/tandos.c ${MT_ROOT}/src/disks.c ${MT_ROOT}/src/mt_menu.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 
 target_link_libraries(microtan
@@ -118,6 +143,7 @@ target_link_libraries(microtan
     pico_multicore
     libdvi
     tinyusb_host
+    fatfs
     hardware_pwm
     hardware_dma)
 

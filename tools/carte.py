@@ -5,9 +5,9 @@
   tools/carte.py flasher          vérifie que l'ELF est plus récent que les sources, puis program/verify/reset
   tools/carte.py ecran            écran Microtan (RAM vidéo lue dans state, sans arrêter les cœurs)
   tools/carte.py taper 'TEXTE'    touches déposées dans la file du firmware (\\n = RETURN, 16 au plus)
-  tools/carte.py menu             comme F1 (menu des jeux)
-  tools/carte.py jeu N            comme la lettre du jeu N (0 = A) quand le menu est ouvert
-  tools/carte.py quitter          comme Échap dans le menu (retour à TANBUG)
+  tools/carte.py menu             comme F1 (ouvre ou ferme le menu à l'écran)
+  tools/carte.py jeu N            lance le jeu intégré N (0 = A)
+  tools/carte.py quitter          comme Échap dans le menu (le referme)
   tools/carte.py reset            comme F12
   tools/carte.py video            mesures du cœur 1 (durée max d'une ligne, images, lignes rouges)
 
@@ -50,7 +50,7 @@ def type_text(s, text):
 
 def request(s, name, value):
     """Pose une demande du firmware (variables req_* lues par requests_service entre deux lots)."""
-    if name == "req_game":
+    if name in ("req_game", "diag_ui_key"):
         ocd(f"mww {s[name]:#x} {value:#x}")
     else:
         ocd(f"mwb {s[name]:#x} {value:#x}")
@@ -77,7 +77,7 @@ if __name__ == "__main__":
     elif sys.argv[1] == "ecran":
         print(screen(syms()))
     elif sys.argv[1] == "menu":
-        request(syms(), "req_menu", 1)
+        request(syms(), "diag_ui_key", 0x1000)
     elif sys.argv[1] == "jeu":
         request(syms(), "req_game", int(sys.argv[2]))
     elif sys.argv[1] == "video":
@@ -87,9 +87,9 @@ if __name__ == "__main__":
             if l.startswith("diag_"):
                 n, v = l.split()
                 v = int(v, 0)
-                print(f"{n:15} {v:10d}" + (f"  ({v / 295.2:.1f} µs)" if n == "diag_line_max" else ""))
+                print(f"{n:15} {v:10d}" + (f"  ({v / 372.0:.1f} µs)" if n == "diag_line_max" else ""))
     elif sys.argv[1] == "quitter":
-        request(syms(), "req_leave", 1)
+        request(syms(), "diag_ui_key", 0x1B)
     elif sys.argv[1] == "reset":
         request(syms(), "req_reset", 1)
     else:

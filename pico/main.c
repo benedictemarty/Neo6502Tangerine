@@ -34,6 +34,7 @@
 #include "snapshot.h"
 #include "hid_keys.h"
 #include "teletext.h"
+#include "ui.h"
 
 #ifndef MT_RAM_SIZE
 #define MT_RAM_SIZE 0x400
@@ -68,31 +69,28 @@ volatile uint32_t diag_layout[2] = { offsetof(state_t, mt) + offsetof(mt_machine
 static volatile uint8_t key_fifo[16];
 static volatile uint32_t key_head, key_tail;
 
-/* ---- Menu des jeux (F1) et reset (F12) : demandes posées par les rappels clavier, servies entre deux lots ---- */
+/* ---- Menu à l'écran (F1, pico/ui.c) et reset (F12) ---- */
 
-static volatile bool req_menu, req_reset, req_leave;
-static volatile int req_game = -1;
-static bool menu_open;                          /* 6502 tenu en reset pendant le menu */
+static volatile bool req_reset;
+volatile int32_t req_game = -1;                 /* jeu demandé par la sonde (tools/carte.py jeu N) */
 static uint8_t boot_stub[MT_BOOT_LEN];
+#ifdef MT_TANDOS
+static tandos tandos_card;                      /* hors de state : cache de piste du WD1793 */
+#endif
 
 bool hid_raw_key_down(uint8_t keycode)
 {
-    if (keycode == HK_F1)  { if (menu_open) req_leave = true; else req_menu = true; return true; }
+    if (keycode == HK_F1)  { ui_toggle(); return true; }
     if (keycode == HK_F12) { req_reset = true; return true; }
     if (keycode == HK_F2 && state.mt.colour_vdu) { show_vdu = !show_vdu; return true; }
-    if (menu_open && keycode == HK_ESC) { req_leave = true; return true; }
-    return false;
+    return ui_hid_key(keycode);                 /* menu ouvert : flèches, Entrée, Échap… */
 }
 
 void hid_raw_key_up(uint8_t keycode) { (void)keycode; }
 
 void kbd_raw_key_down(int code)
 {
-    if (menu_open) {                            /* A, B, C… : jeu choisi */
-        int i = (code & 0x5F) - 'A';
-        if (i >= 0 && i < MT_GAME_COUNT) req_game = i;
-        return;
-    }
+    if (ui_ascii_key(code)) return;             /* menu ouvert : la touche est pour lui */
     if (code < 0 || code > 0x7F || key_tail - key_head >= sizeof key_fifo) return;
     key_fifo[key_tail % sizeof key_fifo] = (uint8_t)code;
     key_tail++;
@@ -143,6 +141,11 @@ static inline void __not_in_flash_func(encode_planes)(uint32_t *tmdsbuf, uint32_
 static void __not_in_flash_func(render_line)(int d, uint32_t *tmdsbuf)
 {
     static volatile uint32_t zero;
+    if (osd_visible) {                                  /* menu : 34 rangées de 8 lignes = les 272 lignes */
+        osd_render_line(&osd_surfaces[osd_front], d, planes[0], planes[1], planes[2]);
+        encode_planes(tmdsbuf, planes[0], planes[1], planes[2]);
+        return;
+    }
     if (show_vdu && state.mt.colour_vdu) {
         int y = d - (BUF_LINES - TT_H / 2) / 2;         /* 250 lignes centrées */
         if (y >= 0 && y < TT_H / 2) {
@@ -244,28 +247,6 @@ static void cpu_reset(void)
     bus_release_reset();
 }
 
-/* Écran du menu, dessiné dans la RAM vidéo du Microtan (32 x 16). */
-static void menu_text(int row, const char *text)
-{
-    for (int c = 0; c < MT_COLS; c++) {
-        char ch = *text ? *text++ : ' ';
-        state.mt.mem[MT_VRAM_BASE + row * MT_COLS + c] = (uint8_t)ch;
-        state.mt.chunky_cell[row * MT_COLS + c] = 0;
-    }
-}
-
-static void menu_draw(void)
-{
-    char line[40];
-    menu_text(0, MT_GAME_COUNT ? "JEUX MICROTAN     ECHAP:TANBUG" : "AUCUN JEU INTEGRE ECHAP:TANBUG");
-    for (int i = 0; i < MT_ROWS - 2; i++) {
-        if (i < MT_GAME_COUNT) snprintf(line, sizeof line, " %c  %s", 'A' + i, mt_games[i].name);
-        else line[0] = 0;
-        menu_text(1 + i, line);
-    }
-    menu_text(MT_ROWS - 1, "F1:RETOUR  F12:RESET");
-}
-
 /* Écran vidé (espaces, mode texte) : un jeu quitté laisse sinon ses graphismes, affichés en caractères
  * une fois le chunky coupé, et TANBUG n'efface que le bas de l'écran. */
 static void screen_clear(void)
@@ -279,34 +260,35 @@ static void screen_clear(void)
 static void requests_service(void)
 {
     if (req_reset) {                            /* F12 : reset du Microtan, RAM conservée */
-        req_reset = false; req_leave = false; req_game = -1; menu_open = false;
+        req_reset = false;
         mt_reset(&state.mt);
         screen_clear();
         cpu_reset();
     }
-    if (req_menu && !menu_open) {               /* F1 : le 6502 est tenu en reset, le menu s'affiche */
-        req_menu = false;
-        menu_open = true;
-        show_vdu = false;                       /* le menu s'affiche sur l'écran de base */
-        bus_hold_reset();
-        menu_draw();
-    }
-    if (menu_open && req_game >= 0) {           /* jeu : RAM chargée, amorce armée, reset relâché */
+    if (req_game >= 0) {
         int i = req_game;
-        mt_cpu_regs r;
-        req_game = -1; menu_open = false; req_leave = false;
-        mt_reset(&state.mt);
-        if (mt_snapshot_load(&state.mt, mt_games[i].data, mt_games[i].size, &r) == 0)
-            mt_snapshot_arm_boot(&state.mt, &r, boot_stub);
-        printf("jeu %s\n", mt_games[i].name);
-        bus_release_reset();
+        req_game = -1;
+        ui_start_game(i);
     }
-    if (menu_open && req_leave) {               /* Échap : retour à TANBUG, RAM conservée */
-        req_leave = false; menu_open = false;
-        mt_reset(&state.mt);
-        screen_clear();
-        bus_release_reset();
-    }
+}
+
+void ui_reset(void)
+{
+    req_reset = true;
+}
+
+/* Jeu choisi dans le menu : RAM chargée, amorce armée, puis reset du 65C02. */
+void ui_start_game(int i)
+{
+    mt_cpu_regs r;
+    if (i < 0 || i >= MT_GAME_COUNT) return;
+    bus_hold_reset();
+    mt_reset(&state.mt);
+    if (mt_snapshot_load(&state.mt, mt_games[i].data, mt_games[i].size, &r) == 0)
+        mt_snapshot_arm_boot(&state.mt, &r, boot_stub);
+    printf("jeu %s\n", mt_games[i].name);
+    held_cycles(RESET_CYCLES);
+    bus_release_reset();
 }
 
 int main(void)
@@ -327,6 +309,14 @@ int main(void)
     mt_enable_colour_vdu(&state.mt);
     show_vdu = true;
 #endif
+    static const char *game_names[MT_GAME_COUNT ? MT_GAME_COUNT : 1];
+    for (int i = 0; i < MT_GAME_COUNT; i++) game_names[i] = mt_games[i].name;
+#ifdef MT_TANDOS
+    mt_enable_tandos(&state.mt, &tandos_card, mt_tandos_rom);
+    ui_init(&state.mt, &tandos_card, game_names, MT_GAME_COUNT);
+#else
+    ui_init(&state.mt, NULL, game_names, MT_GAME_COUNT);
+#endif
 #ifdef MT_SOUND
     /* PWM GPIO20 + DMA. Sur le cœur 0, pas sur le cœur 1 comme reload : l'IRQ DMA 1 d'audio.c (socle)
      * appelle memset, en flash, et le cœur 1 (vidéo) ne doit rien exécuter en flash (traits rouges). */
@@ -342,16 +332,16 @@ int main(void)
     hw_set_bits(&bus_ctrl_hw->priority, BUSCTRL_BUS_PRIORITY_PROC1_BITS);
     multicore_launch_core1(core1_main);
 
-    printf("Microtan 65 sur Neo6502 : RAM %u octets, %u Hz%s%s\n", (unsigned)state.mt.ram_size, (unsigned)MT_CLOCK_HZ,
-           state.mt.tanex ? ", TANEX" : "", state.mt.sound ? ", son" : "");
+    printf("Microtan 65 sur Neo6502 : RAM %u octets, %u Hz%s%s%s\n", (unsigned)state.mt.ram_size, (unsigned)MT_CLOCK_HZ,
+           state.mt.tanex ? ", TANEX" : "", state.mt.sound ? ", son" : "", state.mt.disk ? ", TANDOS" : "");
     bus_init();
     cpu_reset();
 
     uint32_t deadline = time_us_32();
     for (;;) {
-        if (menu_open) held_cycles(BATCH_CYCLES);   /* horloge maintenue, 6502 en reset */
-        else run_cycles(BATCH_CYCLES);
+        run_cycles(BATCH_CYCLES);               /* le Microtan tourne aussi derrière le menu */
         tuh_task();
+        ui_poll();
         requests_service();
         key_service();
         /* Échéances absolues : un lot en retard est rattrapé ; au-delà de 5 lots, on repart de maintenant. */

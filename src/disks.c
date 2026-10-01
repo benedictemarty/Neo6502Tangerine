@@ -182,3 +182,21 @@ int dk_retry_pending(dk_set *d)
     }
     return n;
 }
+
+int dk_suspend_volume(dk_set *d, int vol)
+{
+    int n = 0;
+    for (int i = 0; i < TD_UNITS; i++) {
+        dk_unit *u = &d->unit[i];
+        int v;
+        if (!u->path[0] || u->pending) continue;
+        neo_storage_split(u->path, &v);
+        if (v != vol) continue;
+        if (d->card) td_eject(d->card, i);
+        neo_file_close(&u->file);
+        u->forced_ro = false;
+        u->pending = true;
+        n++;
+    }
+    return n;
+}
