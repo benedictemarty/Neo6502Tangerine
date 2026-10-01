@@ -9,8 +9,8 @@ PICO_BUILD = $(BUILD)/pico
 # Briques du socle Neo6502 (reload-emulator) à une étiquette épinglée (ADR 0004) : scripts/fetch_socle.sh.
 SOCLE = $(BUILD)/socle
 SOCLE_TAG ?= socle-2026-10-01-14
-CORE_SRC = src/microtan.c src/via6522.c src/bulldog.c src/mpvdu.c src/teletext.c src/tandos.c
-CORE_DEP = $(CORE_SRC) src/microtan.h src/via6522.h src/bulldog.h src/mpvdu.h src/teletext.h src/tandos.h $(SOCLE)/SOCLE
+CORE_SRC = src/microtan.c src/via6522.c src/bulldog.c src/mpvdu.c src/teletext.c src/tandos.c src/tape.c
+CORE_DEP = $(CORE_SRC) src/microtan.h src/via6522.h src/bulldog.h src/mpvdu.h src/teletext.h src/tandos.h src/tape.h $(SOCLE)/SOCLE
 CORE_INC = -I$(SOCLE)/src/chips -I$(SOCLE)/src/systems -I$(SOCLE)/src
 # Menu OSD et disquettes par neo_storage (socle : osd.h, neo_storage.h)
 MENU_SRC = src/disks.c src/mt_menu.c

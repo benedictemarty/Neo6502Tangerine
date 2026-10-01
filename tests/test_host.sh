@@ -72,6 +72,33 @@ import sys; d=open('$TMP/v.ppm','rb').read()[15:]
 row=[d[(y*768+x)*3:(y*768+x)*3+3] for y in range(460,480) for x in range(0,120)]
 sys.exit(0 if any(p==bytes([255,255,255]) for p in row) else 1)\""
     check "Colour VDU : largeur de ligne 64 en \$A640" bash -c "[ \$(od -An -tu1 -j \$((0xA640)) -N1 '$TMP/v.bin') -eq 64 ]"
+    # Cassette (XBUG de TANEX) : D écrit un fichier sur PB7, F le relit par CB2.
+    "$HOST" --tanex "$TANEX" --cycles 22000000 --type-at '1500000:M400\n12\n' --type-at '1700000:M401\n34\n' \
+        --type-at '1900000:M405\nA5\n' --type-at '2100000:M40F\nEE\n' --type-at '3000000:D400,40F,TEST\n' \
+        --tape-out "$TMP/k7.wav" --dump-ram "$TMP/k7a.bin" --screen-text "$TMP/k7a.txt"
+    check "cassette : D écrit TEST (fichier absolu .A) puis rend l'invite" bash -c "grep -q '^TEST  .A' '$TMP/k7a.txt' && tail -1 '$TMP/k7a.txt' | grep -q '^\.'"
+    check "cassette : WAV 16 bits 44 100 Hz, deux tonalités (demi-périodes 314 et 626 cycles)" python3 -c "
+import struct,collections,sys
+d=open('$TMP/k7.wav','rb').read()
+assert d[:4]==b'RIFF' and struct.unpack('<I',d[24:28])[0]==44100
+s=struct.unpack('<%dh'%((len(d)-44)//2),d[44:])
+r=[];c=s[0];n=0
+for x in s:
+    if (x>0)==(c>0): n+=1
+    else: r.append(n);c=x;n=1
+k=collections.Counter(r)
+sys.exit(0 if k[18]+k[19]>1000 and k[36]+k[37]>100 else 1)"
+    "$HOST" --tanex "$TANEX" --cycles 40000000 --type-at '1500000:F,TEST\n' --tape-in "$TMP/k7.wav" --tape-at 1600000 \
+        --dump-ram "$TMP/k7b.bin" --screen-text "$TMP/k7b.txt"
+    check "cassette : F,TEST relit le fichier (nom et adresse affichés)" grep -q "^TEST  .A  0400" "$TMP/k7b.txt"
+    check "cassette : les 16 octets relus sont identiques" cmp -s <(tail -c +1025 "$TMP/k7a.bin" | head -c 16) <(tail -c +1025 "$TMP/k7b.bin" | head -c 16)
+    "$HOST" --tanex "$TANEX" --cycles 12000000 --type-at '1500000:M400\n77\n' --type-at '1800000:F\n' \
+        --type-at '2200000:D400,40F,RAPIDE\n' --tape-out "$TMP/k7f.wav"
+    "$HOST" --tanex "$TANEX" --cycles 20000000 --type-at '1500000:F\n' --type-at '1800000:F,RAPIDE\n' \
+        --tape-in "$TMP/k7f.wav" --tape-at 1900000 --dump-ram "$TMP/k7f.bin" --screen-text "$TMP/k7f.txt"
+    check "cassette : vitesse rapide (F) aller-retour" bash -c "grep -q '^RAPIDE.A  0400' '$TMP/k7f.txt' && [ \$(od -An -tx1 -j1024 -N1 '$TMP/k7f.bin' | tr -d ' ') = 77 ]"
+    check "cassette : sans TANEX refusée" bash -c "! '$HOST' --tape-out '$TMP/x.wav' --cycles 10 2>/dev/null"
+    check "cassette : WAV invalide refusé" bash -c "! '$HOST' --tanex '$TANEX' --tape-in '$ROOT/roms/mt65/charset.rom' --cycles 10 2>/dev/null"
     MASTER="$ROOT/references/microtan65/disks/tandos_master.img"
     if [ -f "$ROOT/roms/tandos.rom" ] && [ -f "$MASTER" ]; then
         V3B=(--rom "$ROOT/roms/mt65/tanbug3b.k3" --tanex "$TANEX" --colour-vdu --tandos "$ROOT/roms/tandos.rom")

@@ -62,6 +62,11 @@ void mt_enable_tandos(mt_machine *m, tandos *t, const uint8_t *rom)
     m->disk = t;
 }
 
+void mt_attach_tape(mt_machine *m, mt_tape *t)
+{
+    m->tape = t;
+}
+
 void mt_enable_tanex(mt_machine *m, const uint8_t *rom)
 {
     m->tanex = true;
@@ -226,6 +231,10 @@ MT_HOT bool mt_tick(mt_machine *m, int cycles)
         for (int i = 0; i < cycles; i++) {
             via_tick(&m->via[0]);
             via_tick(&m->via[1]);
+            if (m->tape) {                              /* cassette : PB7 -> bande, bande -> CB2 */
+                bool in = tp_tick(m->tape, (via_port_b(&m->via[0]) & 0x80) != 0);
+                if (in != m->via[0].cb2) via_set_cb2(&m->via[0], in);
+            }
         }
     if (m->sound)
         for (int i = 0; i < cycles; i++)

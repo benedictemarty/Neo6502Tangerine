@@ -169,6 +169,89 @@ static int write_vdu_ppm(const char *path, unsigned frame)
 }
 
 /* Texte de la Colour VDU : R6 rangées de R1 caractères depuis R12-R13 (codes de contrôle -> espace). */
+/* ---- Cassette : WAV PCM (lecture 8/16 bits, première voie ; écriture 16 bits mono 44 100 Hz) ---- */
+
+static mt_tape tape;
+static int16_t *tape_in;
+static uint32_t tape_in_n;
+static FILE *tape_out;
+static uint32_t tape_out_n;
+#define TAPE_OUT_RATE 44100u
+
+static bool tape_read(void *ctx, uint32_t i, int16_t *s)
+{
+    (void)ctx;
+    if (i >= tape_in_n) return false;
+    *s = tape_in[i];
+    return true;
+}
+
+static void tape_write(void *ctx, int16_t s)
+{
+    (void)ctx;
+    fputc(s & 0xFF, tape_out);
+    fputc((s >> 8) & 0xFF, tape_out);
+    tape_out_n++;
+}
+
+static uint32_t le(const uint8_t *p, int n)
+{
+    uint32_t v = 0;
+    for (int i = n - 1; i >= 0; i--) v = v << 8 | p[i];
+    return v;
+}
+
+/* WAV PCM : renvoie la fréquence, 0 en cas d'échec. */
+static uint32_t load_wav(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f) { fprintf(stderr, "mt_host: impossible de lire %s\n", path); return 0; }
+    uint8_t h[12], c[8];
+    uint32_t rate = 0, channels = 0, bits = 0;
+    if (fread(h, 1, 12, f) != 12 || memcmp(h, "RIFF", 4) || memcmp(h + 8, "WAVE", 4)) goto bad;
+    while (fread(c, 1, 8, f) == 8) {
+        uint32_t n = le(c + 4, 4);
+        if (!memcmp(c, "fmt ", 4)) {
+            uint8_t fmt[16];
+            if (n < 16 || fread(fmt, 1, 16, f) != 16) goto bad;
+            if (le(fmt, 2) != 1) goto bad;                       /* PCM seulement */
+            channels = le(fmt + 2, 2); rate = le(fmt + 4, 4); bits = le(fmt + 14, 2);
+            fseek(f, (long)(n - 16 + (n & 1)), SEEK_CUR);
+        } else if (!memcmp(c, "data", 4)) {
+            if (!rate || !channels || (bits != 8 && bits != 16)) goto bad;
+            uint32_t frame = channels * bits / 8;
+            tape_in_n = n / frame;
+            tape_in = malloc((size_t)tape_in_n * sizeof *tape_in + 1);
+            uint8_t *raw = malloc((size_t)n + 1);
+            if (!tape_in || !raw || fread(raw, 1, n, f) != n) { free(raw); goto bad; }
+            for (uint32_t i = 0; i < tape_in_n; i++)
+                tape_in[i] = bits == 8 ? (int16_t)((raw[i * frame] - 128) << 8) : (int16_t)le(raw + i * frame, 2);
+            free(raw);
+            fclose(f);
+            return rate;
+        } else fseek(f, (long)(n + (n & 1)), SEEK_CUR);
+    }
+bad:
+    fprintf(stderr, "mt_host: %s : WAV PCM 8 ou 16 bits attendu\n", path);
+    fclose(f);
+    return 0;
+}
+
+static void wav16_header(FILE *f, uint32_t samples)
+{
+    uint32_t bytes = samples * 2;
+    fwrite("RIFF", 1, 4, f);
+    uint32_t v[] = { 36 + bytes };
+    fwrite(v, 4, 1, f);
+    fwrite("WAVEfmt ", 1, 8, f);
+    uint32_t fmt_len = 16, rate = TAPE_OUT_RATE, byte_rate = TAPE_OUT_RATE * 2;
+    uint16_t pcm = 1, ch = 1, align = 2, bits = 16;
+    fwrite(&fmt_len, 4, 1, f); fwrite(&pcm, 2, 1, f); fwrite(&ch, 2, 1, f);
+    fwrite(&rate, 4, 1, f); fwrite(&byte_rate, 4, 1, f); fwrite(&align, 2, 1, f); fwrite(&bits, 2, 1, f);
+    fwrite("data", 1, 4, f);
+    fwrite(&bytes, 4, 1, f);
+}
+
 static int write_vdu_text(const char *path)
 {
     FILE *f = fopen(path, "w");
@@ -235,6 +318,9 @@ static void usage(void)
         "  --disk-ro U[/S]:F  même chose, en lecture seule\n"
         "  --net HÔTE[:PORT]  monte le serveur TNFS (UDP, port 16384 par défaut) en volume net:\n"
         "  --wav F            sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique --sound\n"
+        "  --tape-in F        cassette (WAV PCM 8/16 bits) lue sur CB2 de la VIA n° 1 (TANEX)\n"
+        "  --tape-at C        départ de la bande au cycle C (défaut 0)\n"
+        "  --tape-out F       enregistre PB7 de la VIA n° 1 (sortie cassette) en WAV 16 bits 44 100 Hz\n"
         "  --ay-log F         journal des écritures $BC00-$BC03 (cycle adresse valeur)\n"
         "  --load-boot F      instantané démarré comme sur la carte : reset puis amorce en $BF00\n"
         "  --cycles N         cycles à exécuter (défaut 2000000)\n"
@@ -255,7 +341,8 @@ int main(int argc, char **argv)
     bool no_keyboard = false, sound = false, colour_vdu = false;
     const char *net_server = NULL;
     const char *tandos_path = NULL, *vdu_text_out = NULL, *disk_arg[TD_UNITS] = { 0 };
-    const char *wav_path = NULL;
+    const char *wav_path = NULL, *tape_in_path = NULL, *tape_out_path = NULL;
+    uint64_t tape_at = 0;
     const char *key_text[8];
     uint64_t key_at[8];
     int key_n = 0;
@@ -275,6 +362,9 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--load"))        load_path = v;
         else if (!strcmp(a, "--load-boot"))   boot_path = v;
         else if (!strcmp(a, "--wav"))         { wav_path = v; sound = true; }
+        else if (!strcmp(a, "--tape-in"))     tape_in_path = v;
+        else if (!strcmp(a, "--tape-out"))    tape_out_path = v;
+        else if (!strcmp(a, "--tape-at"))     tape_at = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--ay-log"))      { ay_log = fopen(v, "w"); if (!ay_log) return 1; }
         else if (!strcmp(a, "--cycles"))      cycles = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--screen-text")) text_out = v;
@@ -325,6 +415,22 @@ int main(int argc, char **argv)
             return 1;
         mt_enable_tanex(&h.mt, trom);
     }
+    tp_init(&tape);
+    if (tape_in_path || tape_out_path) {
+        if (!h.mt.tanex) { fprintf(stderr, "mt_host: la cassette demande --tanex\n"); return 1; }
+        mt_attach_tape(&h.mt, &tape);
+    }
+    if (tape_in_path) {
+        uint32_t rate = load_wav(tape_in_path);
+        if (!rate) return 1;
+        tp_insert(&tape, tape_read, NULL, rate);
+    }
+    if (tape_out_path) {
+        tape_out = fopen(tape_out_path, "wb");
+        if (!tape_out) { fprintf(stderr, "mt_host: impossible de créer %s\n", tape_out_path); return 1; }
+        wav16_header(tape_out, 0);
+        tp_record(&tape, tape_write, NULL, TAPE_OUT_RATE);
+    }
     neo_storage_set(NEO_VOL_USB, "Dossier", &neo_storage_posix_ops, "");
     if (net_server && mount_net(net_server))
         return 1;
@@ -364,6 +470,7 @@ int main(int argc, char **argv)
     uint64_t next_key = key_n ? key_at[0] : 0;
 
     while (h.cpu.cycles < cycles) {
+        if (tape.read && !tape.playing && !tape.ended && h.cpu.cycles >= tape_at) tp_play(&tape);
         if (keys && !*keys && key_i + 1 < key_n) {       /* texte suivant */
             keys = key_text[++key_i];
             if (next_key < key_at[key_i]) next_key = key_at[key_i];
@@ -386,6 +493,11 @@ int main(int argc, char **argv)
     }
     if (trace) fclose(trace);
     if (ay_log) fclose(ay_log);
+    if (tape_out) {
+        fseek(tape_out, 0, SEEK_SET);
+        wav16_header(tape_out, tape_out_n);
+        fclose(tape_out);
+    }
     if (wav) {
         fseek(wav, 0, SEEK_SET);
         wav_header(wav, wav_samples);

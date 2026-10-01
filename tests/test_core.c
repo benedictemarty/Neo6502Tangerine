@@ -587,6 +587,69 @@ static void test_tandos_stream(void)
     CHECK(!td_insert(&td, 0, sizeof disk, 0, NULL, NULL, NULL));
 }
 
+/* ---- Cassette ---- */
+
+static int16_t tape_samples[100];
+static int tape_written, tape_last;
+static bool tape_src(void *ctx, uint32_t i, int16_t *s)
+{
+    (void)ctx;
+    if (i >= 100) return false;
+    *s = tape_samples[i];
+    return true;
+}
+static void tape_sink(void *ctx, int16_t s) { (void)ctx; tape_written++; tape_last = s; }
+
+static void test_tape(void)
+{
+    mt_tape t;
+    tp_init(&t);
+    CHECK(tp_tick(&t, false) == true);                       /* rien inséré : CB2 haut, comme MAME */
+    for (int i = 0; i < 100; i++) tape_samples[i] = i < 10 ? -10000 : i < 20 ? 1000 : i < 30 ? 10000 : -1000;
+    tp_insert(&t, tape_src, NULL, 1000);                     /* 1 000 échantillons/s = 750 cycles chacun */
+    CHECK(tp_tick(&t, false) == true && !t.playing);         /* à l'arrêt */
+    tp_play(&t);
+    bool lvl = true;
+    int first_low = -1, back_high = -1;
+    for (int c = 1; c <= 30000 && t.playing; c++) {
+        lvl = tp_tick(&t, false);
+        if (!lvl && first_low < 0) first_low = c;
+        if (lvl && first_low >= 0 && back_high < 0) back_high = c;
+    }
+    CHECK(first_low == 38);                                  /* première lecture à 20 kHz : après 37,5 cycles */
+    CHECK(back_high >= 20 * 750 && back_high < 20 * 750 + 38);   /* 1000 < seuil : niveau gardé jusqu'à 10000 */
+    for (int c = 0; c < 80 * 750 && t.playing; c++) lvl = tp_tick(&t, false);
+    CHECK(!t.playing && t.ended && lvl == true);              /* -1000 > -seuil : reste haut ; fin de bande */
+    tp_record(&t, tape_sink, NULL, 44100);
+    tape_written = 0;
+    for (int c = 0; c < 750000; c++) tp_tick(&t, c & 1024);
+    CHECK(tape_written == 44100);
+    tp_tick(&t, true);
+    for (int c = 0; c < 100; c++) tp_tick(&t, true);
+    CHECK(tape_last == 32767);
+
+    /* Machine : PB7 de la VIA n° 1 vers la bande, la bande vers CB2 (interruption sur front montant). */
+    setup();
+    mt_enable_tanex(&m, NULL);
+    tp_init(&t);
+    for (int i = 0; i < 100; i++) tape_samples[i] = (i & 1) ? 20000 : -20000;
+    tp_insert(&t, tape_src, NULL, 1000);
+    tp_play(&t);
+    mt_attach_tape(&m, &t);
+    mt_write(&m, 0xBFCC, 0x40);                              /* PCR : CB2 en entrée, front montant */
+    mt_tick(&m, 700);                                        /* échantillon 0 : bas */
+    CHECK(!m.via[0].cb2 && !(m.via[0].ifr & VIA_INT_CB2));
+    mt_tick(&m, 90);                                         /* échantillon 1 : haut, front montant */
+    CHECK(m.via[0].cb2 && (m.via[0].ifr & VIA_INT_CB2));
+    tp_record(&t, tape_sink, NULL, 750000);
+    mt_write(&m, 0xBFCB, 0xC0);                              /* ACR : T1 en roue libre, carré sur PB7 */
+    mt_write(&m, 0xBFC4, 10);
+    mt_write(&m, 0xBFC5, 0);
+    int changes = 0, prev = 0;
+    for (int c = 0; c < 120; c++) { mt_tick(&m, 1); if (tape_last != prev) { changes++; prev = tape_last; } }
+    CHECK(changes >= 9 && changes <= 11);                    /* demi-période de 12 cycles (N + 2) */
+}
+
 static void test_real_rom(void)
 {
     uint8_t r[MT_ROM_SIZE], c[MT_CHARSET_SIZE];
@@ -631,6 +694,7 @@ int main(void)
     test_tandos_read_write();
     test_tandos_write_protect_and_format();
     test_tandos_stream();
+    test_tape();
     test_real_rom();
     printf("---- core : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

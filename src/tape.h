@@ -1,0 +1,45 @@
+/* SPDX-License-Identifier: EUPL-1.2 */
+/*
+ * Cassette de TANEX (MAME tanex.cpp) : sortie = PB7 de la VIA n° 1 (carré du Timer 1, ±1), entrée = CB2 de
+ * la même VIA, échantillonnée à 20 kHz avec un seuil à ±0,07 de la pleine échelle (hystérésis). Les moteurs
+ * (PB5, PB6) ne sont pas suivis, comme dans MAME : la bande défile dès son départ (tp_play).
+ * Échantillons fournis et reçus par rappels (fichier WAV sur PC, flux sur la carte).
+ */
+#ifndef TAPE_H
+#define TAPE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define TP_CLOCK_HZ    750000u
+#define TP_POLL_HZ     20000u          /* MAME : TIMER read_cassette */
+#define TP_THRESHOLD   2294            /* 0,07 x 32767 */
+
+/* Échantillon `index` de la bande (-32768..32767) ; false : fin de bande. */
+typedef bool (*tp_read_fn)(void *ctx, uint32_t index, int16_t *sample);
+typedef void (*tp_write_fn)(void *ctx, int16_t sample);
+
+typedef struct {
+    /* Lecture */
+    tp_read_fn  read;
+    void       *read_ctx;
+    uint32_t    read_rate;
+    bool        playing, ended;
+    uint64_t    play_cycles;        /* cycles depuis le départ de la bande */
+    uint32_t    poll_acc;
+    bool        level;              /* dernier niveau envoyé sur CB2 */
+    /* Enregistrement */
+    tp_write_fn write;
+    void       *write_ctx;
+    uint32_t    write_rate;
+    uint32_t    write_acc;
+} mt_tape;
+
+void tp_init(mt_tape *t);
+void tp_insert(mt_tape *t, tp_read_fn read, void *ctx, uint32_t rate);   /* bande à lire, à l'arrêt */
+void tp_play(mt_tape *t);                                                 /* départ du défilement */
+void tp_record(mt_tape *t, tp_write_fn write, void *ctx, uint32_t rate); /* enregistre la sortie */
+/* Un cycle : `out` = niveau de PB7 ; renvoie le niveau de l'entrée (CB2). */
+bool tp_tick(mt_tape *t, bool out);
+
+#endif
