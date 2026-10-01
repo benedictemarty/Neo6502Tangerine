@@ -39,11 +39,14 @@ typedef struct {
 
 static host_t h;
 static FILE *ay_log;              /* --ay-log */
+static FILE *io_log;              /* --io-log : accès $BF00-$BFFF (comparaison avec tests/mame/io_log.lua) */
 
 static uint8_t bus_read(void *ctx, uint16_t addr)
 {
     host_t *hs = ctx;
     uint8_t v = mt_read(&hs->mt, addr);
+    if (io_log && (addr & 0xFF00) == 0xBF00)
+        fprintf(io_log, "%llu R %04X %02X\n", (unsigned long long)hs->cpu.cycles, addr, v);
     if (hs->free_fetch) hs->free_fetch = false;
     else if (mt_tick(&hs->mt, 1)) hs->nmi = true;
     return v;
@@ -54,6 +57,8 @@ static void bus_write(void *ctx, uint16_t addr, uint8_t value)
     host_t *hs = ctx;
     if (ay_log && addr >= 0xBC00 && addr <= 0xBC03)
         fprintf(ay_log, "%llu %04X %02X\n", (unsigned long long)hs->cpu.cycles, addr, value);
+    if (io_log && (addr & 0xFF00) == 0xBF00)
+        fprintf(io_log, "%llu W %04X %02X\n", (unsigned long long)hs->cpu.cycles, addr, value);
     mt_write(&hs->mt, addr, value);
     if (mt_tick(&hs->mt, 1)) hs->nmi = true;
 }
@@ -249,6 +254,7 @@ static void usage(void)
         "  --tape-at C        départ de la bande au cycle C (défaut 0)\n"
         "  --tape-out F       enregistre PB7 de la VIA n° 1 (sortie cassette) en WAV 16 bits 44 100 Hz\n"
         "  --ay-log F         journal des écritures $BC00-$BC03 (cycle adresse valeur)\n"
+        "  --io-log F         journal des accès $BF00-$BFFF (cycle R|W adresse valeur ; cf. tests/mame/io_log.lua)\n"
         "  --load-boot F      instantané démarré comme sur la carte : reset puis amorce en $BF00\n"
         "  --cycles N         cycles à exécuter (défaut 2000000)\n"
         "  --type-at C:TEXTE  frappe TEXTE à partir du cycle C (\\n = RETURN) ; répétable (8 au plus)\n"
@@ -293,6 +299,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--tape-out"))    tape_out_path = v;
         else if (!strcmp(a, "--tape-at"))     tape_at = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--ay-log"))      { ay_log = fopen(v, "w"); if (!ay_log) return 1; }
+        else if (!strcmp(a, "--io-log"))      { io_log = fopen(v, "w"); if (!io_log) return 1; }
         else if (!strcmp(a, "--cycles"))      cycles = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--screen-text")) text_out = v;
         else if (!strcmp(a, "--screenshot"))  pgm_out = v;
@@ -425,6 +432,7 @@ int main(int argc, char **argv)
     }
     if (trace) fclose(trace);
     if (ay_log) fclose(ay_log);
+    if (io_log) fclose(io_log);
     if (tape_out_file.h && (!wv_close(&tape_out) || !neo_file_close(&tape_out_file))) {
         fprintf(stderr, "mt_host: écriture de la cassette impossible\n");
         tape_failed = true;

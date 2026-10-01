@@ -27,6 +27,7 @@ make host
 | `--vdu-text F` | texte de la Colour VDU (R6 rangées de R1 caractères depuis R12-R13) |
 | `--screenshot-vdu F` | écran de la Colour VDU en PPM 768 × 500, 8 couleurs (rendu SAA5050, `src/teletext.c`) |
 | `--wav F` | sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique `--sound` |
+| `--io-log F` | journal des accès `$BF00-$BFFF` (cycle, R/W, adresse, valeur) ; même format que `tests/mame/io_log.lua` (`MT_IOLOG`, `MT_IOLOG_END`) pour chercher la première divergence avec MAME |
 | `--ay-log F` | journal des écritures `$BC00-$BC03` (cycle, adresse, valeur) |
 | `--load-boot F` | instantané démarré comme sur la carte : reset puis amorce en `$BF00` ; mêmes écrans que `--load` (14 jeux, 29 cycles plus tard) |
 | `--cycles N` | durée en cycles (750 000 = 1 s) |
@@ -108,7 +109,8 @@ après 2 s, 1 512 576 cycles, instant écrit par `tests/mame/dump_ram.lua`).
 |---|---|
 | adventure, astrofighter, gobbler, hellsbells, invaders, llander, mooncresta, moonrescue, othello, slotmachine, spacerocks | **identiques** à MAME |
 | hangman (2 octets) | écart expliqué : 267 `JMP (ind)` en 2 s, 6 cycles sur le W65C02 (carte, Phosphoneo) et 5 sur le 6502 NMOS de MAME |
-| berzerk (83 octets), defender (15 octets) | écart **non expliqué** : apparaît après la trame 54 (berzerk : octet `$40`) ; ces jeux lisent les timers de la VIA ; ni opcode non documenté, ni mode décimal, ni `JMP (ind)`, ni RMW `abs,X` |
+| berzerk (52 octets), defender (15 octets) | **artefact de MAME** (expliqué le 2026-10-02) : la période de 750 kHz n'est pas entière en attosecondes ; après 750 000 cycles tronqués, le 6502 de MAME est légèrement avant la seconde 1, et `attotime_to_clocks` compte alors un cycle de moins pour les timers libres de la VIA, lus une unité trop haut (defender : 1re lecture de T2 après 1 s, cycle 764 771, `$9D` contre `$9C` pour un décompte régulier ; berzerk : T2 et T1 au cycle 963 846). Timing du processeur identique (journaux `--io-log` / `tests/mame/io_log.lua`). Les deux jeux sont **identiques à MAME à 0,9 s** (vérifié dans le golden). |
+| son de berzerk | écart connu depuis v0.19.0 : fin d'un monostable de T1 comme le matériel dans la VIA unique, comme FFFF dans MAME |
 
 Ce qui a rendu mooncresta et spacerocks identiques : `$BFF3` = `$7F` sans clavier, ordre accès puis
 avance de la VIA (la lecture d'un compteur voit les cycles écoulés), conventions d'instantané ci-dessus.

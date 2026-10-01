@@ -55,9 +55,13 @@ if [ -f "$T" ]; then
     fi
     # Jeux .DMP (8 Ko de RAM + TANEX) de microtan65 : chargés par -dump (MAME) et --load (mt_host), RAM
     # $0000-$1FFF comparée au cycle exact où MAME l'a lue (fin de la première trame après 2 s).
-    # Écarts connus (docs/HOST.md) : hangman (JMP (ind) : 6 cycles sur 65C02, 5 sur le 6502 NMOS de MAME),
-    # berzerk et defender (cause non établie ; divergence après plus de 50 trames, lecture des timers de VIA).
+    # Écarts connus (docs/HOST.md) : hangman (JMP (ind) : 6 cycles sur 65C02, 5 sur le 6502 NMOS de MAME) ;
+    # berzerk et defender : artefact de MAME après 1 s émulée (750 kHz n'a pas de période entière en
+    # attosecondes : le 6502 de MAME est un peu avant la seconde 1 après 750 000 cycles, et attotime_to_clocks
+    # compte alors un cycle de moins pour les timers libres de la VIA, lus une unité trop haut). Ces deux jeux
+    # sont donc aussi comparés à 0,9 s, où ils doivent être identiques (vérification exacte ci-dessous).
     KNOWN=" hangman berzerk defender "
+    EARLY=" berzerk defender "
     for game in "$ROOT"/references/microtan65/programs/*.m65; do
         [ "$(stat -c%s "$game")" -eq 8263 ] || continue
         name=$(basename "$game" .m65)
@@ -71,6 +75,19 @@ if [ -f "$T" ]; then
         if cmp -s "$TMP/$name.mame" <(head -c 8192 "$TMP/$name.host"); then
             echo "PASS  jeu $name : RAM \$0000-\$1FFF identique à MAME ($(cat "$TMP/$name.mame.cycles") cycles)"; pass=$((pass+1))
         elif [[ "$KNOWN" == *" $name "* ]]; then
+            if [[ "$EARLY" == *" $name "* ]]; then
+                MT_DUMP_AT=0.9 MT_NO_CLEAR=1 MT_DUMP="$TMP/$name.early.mame" MT_DUMP_END=0x1FFF mame mt65 -bios tanbug31 \
+                    -rompath "$TMP/tanex" -keyboard "" -tanbus:0 "" -tanbus:2 "" -dump "$game" \
+                    -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 5 \
+                    -autoboot_script "$ROOT/tests/mame/dump_ram.lua" >/dev/null 2>&1
+                "$HOST" --no-keyboard --rom "$ROOT/roms/mt65/tanbug_orig.k3" --tanex "$T" --load "$game" \
+                    --cycles "$(cat "$TMP/$name.early.mame.cycles" 2>/dev/null || echo 0)" --dump-ram "$TMP/$name.early.host"
+                if [ -s "$TMP/$name.early.mame" ] && cmp -s "$TMP/$name.early.mame" <(head -c 8192 "$TMP/$name.early.host"); then
+                    echo "PASS  jeu $name : RAM identique à MAME à 0,9 s ($(cat "$TMP/$name.early.mame.cycles") cycles, avant l'artefact de 1 s)"; pass=$((pass+1))
+                else
+                    echo "FAIL  jeu $name : RAM différente de MAME dès 0,9 s"; fail=$((fail+1))
+                fi
+            fi
             echo "CONNU jeu $name : $(cmp -l "$TMP/$name.mame" <(head -c 8192 "$TMP/$name.host") | wc -l) octets différents (écart documenté)"
         else
             echo "FAIL  jeu $name : $(cmp -l "$TMP/$name.mame" <(head -c 8192 "$TMP/$name.host") | wc -l) octets différents"
