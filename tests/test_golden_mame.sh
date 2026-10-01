@@ -86,10 +86,16 @@ if [ -f "$T" ]; then
         "$HOST" --no-keyboard --rom "$ROOT/roms/mt65/tanbug_orig.k3" --tanex "$T" --load "$B" --sound \
             --ay-log "$TMP/ay.host" --cycles 2250000
         n=$(wc -l < "$TMP/ay.host")
+        # Écart connu (v0.19.0, décision de bmarty) : la VIA unique du socle termine un monostable de T1 comme
+        # le matériel (rechargement depuis le latch, mesuré sur un VIC-20 par les tests VICE), MAME par FFFF ;
+        # le son de berzerk en dépend. Échec si le son ne joue plus (moins de 50 écritures AY).
         if [ "$n" -gt 50 ] && cmp -s <(cut -d' ' -f2- "$TMP/ay.host") <(head -n "$n" "$TMP/ay.mame" | cut -d' ' -f2-); then
             echo "PASS  son : $n écritures AY de berzerk identiques à MAME"; pass=$((pass+1))
+        elif [ "$n" -gt 50 ]; then
+            d=$(paste -d'|' <(cut -d' ' -f2- "$TMP/ay.host") <(head -n "$n" "$TMP/ay.mame" | cut -d' ' -f2-) | awk -F'|' '$1 != $2 { print NR; exit }')
+            echo "CONNU son : écritures AY de berzerk ($n) différentes de MAME à partir de la n° ${d:-?} (monostable T1, écart documenté)"
         else
-            echo "FAIL  son : écritures AY de berzerk différentes de MAME"; fail=$((fail+1))
+            echo "FAIL  son : berzerk n'écrit plus sur l'AY ($n écritures)"; fail=$((fail+1))
         fi
     fi
 else

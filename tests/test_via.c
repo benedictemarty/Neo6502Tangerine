@@ -1,192 +1,124 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
-/* Tests de la VIA 6522 (src/via6522.c) : registres, timers (synchronisation MAME), ports, lignes. */
-#include "../src/via6522.h"
+/*
+ * Tests de la VIA unique du socle (src/chips/via6522.c de reload-emulator) telle que le Microtan l'emploie :
+ * réglages de mise sous tension comme MAME, exigences de Tangerine (critères d'acceptation de la VIA unique,
+ * docs/FUSION-ORIC-TELESTRAT.md de reload). Le calage fin des timers est vérifié par les tests VICE du socle
+ * et, côté Microtan, par le golden MAME (tests/test_golden_mame.sh).
+ */
+#include "../src/microtan.h"
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 static int failures, passes;
-#define CHECK(cond) do { if (cond) passes++; else { failures++; printf("FAIL  %s:%d  %s\n", __FILE__, __LINE__, #cond); } } while (0)
 
-static via6522 v;
-static void ticks(int n) { while (n--) via_tick(&v); }
+#define CHECK(cond) do { \
+    if (cond) passes++; \
+    else { failures++; printf("FAIL  %s:%d  %s\n", __FILE__, __LINE__, #cond); } \
+} while (0)
+
+static mt_machine m;
+static uint8_t rom[MT_ROM_SIZE], charset[MT_CHARSET_SIZE];
+
+static void setup(void)
+{
+    mt_init(&m, rom, charset, 0x400);
+    mt_enable_tanex(&m, NULL);
+}
+
+static uint16_t t1(void) { return (uint16_t)(mt_read(&m, 0xBFC4) | mt_read(&m, 0xBFC5) << 8); }
+static uint16_t t2(void) { return (uint16_t)(mt_read(&m, 0xBFC8) | mt_read(&m, 0xBFC9) << 8); }
 
 static void test_power_on(void)
 {
-    via_init(&v);
-    CHECK(via_peek(&v, VIA_T1LL) == 0xF3 && via_peek(&v, VIA_T1LH) == 0xB5);
-    CHECK(via_peek(&v, VIA_IER) == 0x80);
-    CHECK(via_peek(&v, VIA_IFR) == 0x00);
-    CHECK(!via_irq(&v));
-    CHECK(via_peek(&v, VIA_ORB) == 0xFF);            /* entrées à 1 par défaut */
-    CHECK(via_port_b(&v) == 0xFF);
+    setup();
+    /* Latch T1 à $B5F3 (MAME, device_start : relevé sur un VIC-20), latch T2 à $FF. */
+    CHECK(mt_read(&m, 0xBFC6) == 0xF3 && mt_read(&m, 0xBFC7) == 0xB5);
+    CHECK(mt_read(&m, 0xBFE6) == 0xF3 && mt_read(&m, 0xBFE7) == 0xB5);
+    /* Compteurs en marche dès la mise sous tension, sans interruption (MAME ; mooncresta les lit). */
+    uint16_t a = t1(), b = t2();
+    mt_tick(&m, 100);
+    uint16_t a2 = t1(), b2 = t2();
+    CHECK((uint16_t)(a - a2) >= 100 && (uint16_t)(a - a2) <= 104);
+    CHECK((uint16_t)(b - b2) >= 100 && (uint16_t)(b - b2) <= 104);
+    mt_tick(&m, 70000);
+    CHECK(!mt_irq(&m) && (mt_read(&m, 0xBFCD) & 0x60) == 0);
+    CHECK(mt_read(&m, 0xBFCE) == 0x80 && mt_read(&m, 0xBFC1) == 0xFF);
 }
 
-static void test_t1_one_shot(void)
+static void test_reset_keeps_latches(void)
 {
-    via_init(&v);
-    via_write(&v, VIA_IER, 0xC0);                    /* T1 autorisé */
-    via_write(&v, VIA_ACR, 0x80);                    /* PB7 piloté par T1 */
-    via_write(&v, VIA_T1CL, 10);
-    via_write(&v, VIA_T1CH, 0);
-    CHECK(via_peek(&v, VIA_T1CL) == 10);             /* restant - 3 */
-    CHECK(!(via_port_b(&v) & 0x80));                 /* PB7 bas pendant le comptage */
-    ticks(12);
-    CHECK(!(v.ifr & VIA_INT_T1));
-    ticks(1);                                        /* N + 3 = 13 cycles */
-    CHECK(v.ifr & VIA_INT_T1);
-    CHECK(via_irq(&v));
-    CHECK(via_peek(&v, VIA_IFR) == 0xC0);
-    CHECK(via_port_b(&v) & 0x80);                    /* PB7 remonte */
-    CHECK(via_peek(&v, VIA_T1CL) == 0xFD && via_peek(&v, VIA_T1CH) == 0xFF);
-    ticks(1);
-    CHECK(via_peek(&v, VIA_T1CL) == 0xFC);           /* continue de décompter */
-    ticks(100);
-    CHECK(v.ifr & VIA_INT_T1);                       /* un seul déclenchement, non effacé */
-    (void)via_read(&v, VIA_T1CL);
-    CHECK(!(v.ifr & VIA_INT_T1));                    /* lecture de T1C-L : acquittement */
-    ticks(70000);
-    CHECK(!(v.ifr & VIA_INT_T1));                    /* pas de nouvel IRQ en mode monocoup */
+    setup();
+    mt_write(&m, 0xBFC6, 0x34);
+    mt_write(&m, 0xBFC7, 0x12);
+    mt_write(&m, 0xBFCB, 0x40);
+    mt_write(&m, 0xBFCE, 0xC0);
+    mt_reset(&m);
+    CHECK(mt_read(&m, 0xBFC6) == 0x34 && mt_read(&m, 0xBFC7) == 0x12);   /* fiche Rockwell */
+    CHECK(mt_read(&m, 0xBFCB) == 0x00 && mt_read(&m, 0xBFCE) == 0x80);   /* ACR, IER remis à 0 */
+    uint16_t a = t1();
+    mt_tick(&m, 50);
+    CHECK(t1() != a);                                          /* compteurs toujours en marche */
 }
 
-static void test_t1_free_run(void)
+static void test_t1_irq_and_peek(void)
 {
-    via_init(&v);
-    via_write(&v, VIA_ACR, 0xC0);                    /* roue libre, sortie PB7 */
-    via_write(&v, VIA_T1CL, 5);
-    via_write(&v, VIA_T1CH, 0);
-    int toggles = 0, irqs = 0;
-    bool pb7 = via_port_b(&v) & 0x80;
-    for (int i = 0; i < 80; i++) {
-        via_tick(&v);
-        bool now = via_port_b(&v) & 0x80;
-        if (now != pb7) toggles++;
-        pb7 = now;
-        if (v.ifr & VIA_INT_T1) { irqs++; via_write(&v, VIA_IFR, VIA_INT_T1); }
+    setup();
+    mt_write(&m, 0xBFCE, 0xC0);                                /* IER : T1 */
+    mt_write(&m, 0xBFC4, 20);
+    mt_write(&m, 0xBFC5, 0);                                   /* monostable de 20 */
+    int at = -1;
+    for (int c = 1; c <= 40 && at < 0; c++) { mt_tick(&m, 1); if (mt_irq(&m)) at = c; }
+    CHECK(at >= 20 && at <= 24);                               /* N + 1 à N + 3 selon la convention */
+    CHECK(mt_peek(&m, 0xBFCD) & 0x40);
+    CHECK(mt_peek(&m, 0xBFC4) == mt_peek(&m, 0xBFC4));
+    CHECK(mt_irq(&m));                                         /* peek ne lève pas le drapeau */
+    (void)mt_read(&m, 0xBFC4);                                 /* lecture de T1CL : acquitte */
+    CHECK(!mt_irq(&m) && !(mt_peek(&m, 0xBFCD) & 0x40));
+}
+
+static void test_pb7_square(void)
+{
+    setup();
+    mt_write(&m, 0xBFCB, 0xC0);                                /* T1 en roue libre, carré sur PB7 */
+    mt_write(&m, 0xBFC4, 10);
+    mt_write(&m, 0xBFC5, 0);
+    int changes = 0;
+    bool prev = via_get_pb7(&m.via[0]);
+    for (int c = 0; c < 120; c++) {
+        mt_tick(&m, 1);
+        bool now = via_get_pb7(&m.via[0]);
+        if (now != prev) { changes++; prev = now; }
     }
-    CHECK(irqs == 10);                               /* 80 / (5 + 3) */
-    CHECK(toggles == 10);
-    via_write(&v, VIA_T1LL, 1);                      /* nouveau latch pris au rechargement suivant */
-    CHECK(via_peek(&v, VIA_T1LL) == 1);
+    CHECK(changes >= 9 && changes <= 11);                      /* demi-période de 12 cycles (N + 2) */
 }
 
-/* Écrire l'ACR en roue libre relance T1 depuis la valeur courante du compteur (MAME). */
-static void test_acr_restarts_t1(void)
+static void test_cb2_input(void)
 {
-    via_init(&v);
-    ticks(10);                                       /* T1 inactif : $FFFF - 10 */
-    CHECK(via_peek(&v, VIA_T1CL) == 0xF5 && via_peek(&v, VIA_T1CH) == 0xFF);
-    via_write(&v, VIA_ACR, 0x40);
-    CHECK(v.t1_active);
-    CHECK(via_peek(&v, VIA_T1CL) == 0xF5);           /* même valeur, désormais active */
-    ticks(0xFFF5 + 2);
-    CHECK(!(v.ifr & VIA_INT_T1));
-    ticks(1);
-    CHECK(v.ifr & VIA_INT_T1);                        /* expire après compteur + 3 cycles */
-    via_init(&v);
-    via_write(&v, VIA_ACR, 0x00);                    /* monocoup : pas de relance */
-    CHECK(!v.t1_active);
-}
-
-static void test_t2(void)
-{
-    via_init(&v);
-    via_write(&v, VIA_T2CL, 4);
-    via_write(&v, VIA_T2CH, 0);
-    CHECK(via_peek(&v, VIA_T2CL) == 4);
-    ticks(6);
-    CHECK(!(v.ifr & VIA_INT_T2));
-    ticks(1);
-    CHECK(v.ifr & VIA_INT_T2);
-    CHECK(via_peek(&v, VIA_T2CH) == 0xFF && via_peek(&v, VIA_T2CL) == 0xFD);
-    (void)via_read(&v, VIA_T2CH);
-    CHECK(v.ifr & VIA_INT_T2);                       /* T2C-H n'acquitte pas */
-    (void)via_read(&v, VIA_T2CL);
-    CHECK(!(v.ifr & VIA_INT_T2));
-    /* Mesure façon XBUG : relance à $FF0C, lecture de l'octet fort après 700 cycles. */
-    via_write(&v, VIA_T2CL, 0x0C);
-    via_write(&v, VIA_T2CH, 0xFF);
-    ticks(700);
-    CHECK(via_peek(&v, VIA_T2CH) == (uint8_t)((0xFF0C + 3 - 700 - 3) >> 8));
-    /* Comptage d'impulsions (ACR bit 5) : pas de décompte sur l'horloge. */
-    via_write(&v, VIA_ACR, 0x20);
-    uint16_t before = via_peek(&v, VIA_T2CL) | (via_peek(&v, VIA_T2CH) << 8);
-    via_write(&v, VIA_T2CH, 0x10);                   /* pas de relance en comptage d'impulsions */
-    CHECK((via_peek(&v, VIA_T2CL) | (via_peek(&v, VIA_T2CH) << 8)) == before);
-}
-
-static void test_interrupt_registers(void)
-{
-    via_init(&v);
-    via_write(&v, VIA_IER, 0x82);                    /* CA1 */
-    CHECK(via_peek(&v, VIA_IER) == 0x82);
-    via_write(&v, VIA_IER, 0x02);                    /* effacement */
-    CHECK(via_peek(&v, VIA_IER) == 0x80);
-    v.ifr = VIA_INT_CB1 | VIA_INT_T2;
-    CHECK(!via_irq(&v) && via_peek(&v, VIA_IFR) == 0x30);
-    via_write(&v, VIA_IER, 0xA0);
-    CHECK(via_irq(&v) && via_peek(&v, VIA_IFR) == 0xB0);
-    via_write(&v, VIA_IFR, 0x20);
-    CHECK(!via_irq(&v) && via_peek(&v, VIA_IFR) == 0x10);
-}
-
-static void test_ports(void)
-{
-    via_init(&v);
-    v.in_b = 0x0F;
-    via_write(&v, VIA_DDRB, 0xF0);
-    via_write(&v, VIA_ORB, 0xA5);
-    CHECK(via_peek(&v, VIA_ORB) == 0xAF);            /* sorties 0xA0 + entrées 0x0F */
-    CHECK(via_port_b(&v) == 0xAF);                   /* sorties + tirage à 1 */
-    v.in_a = 0x3C;
-    via_write(&v, VIA_DDRA, 0x00);
-    CHECK(via_peek(&v, VIA_ORA) == 0x3C && via_peek(&v, VIA_ORA_NH) == 0x3C);
-    via_write(&v, VIA_ACR, 0x80);
-    CHECK(via_peek(&v, VIA_ORB) & 0x80);             /* PB7 = état du timer (haut au reset) */
-}
-
-static void test_control_lines(void)
-{
-    via_init(&v);
-    via_write(&v, VIA_PCR, 0x40);                    /* CB2 : entrée, front montant */
-    via_set_cb2(&v, false);
-    CHECK(!(v.ifr & VIA_INT_CB2));
-    via_set_cb2(&v, true);
-    CHECK(v.ifr & VIA_INT_CB2);
-    (void)via_read(&v, VIA_ORB);
-    CHECK(!(v.ifr & VIA_INT_CB2));                   /* effacé par l'accès au port B */
-    via_write(&v, VIA_PCR, 0x60);                    /* CB2 indépendant, front montant */
-    via_set_cb2(&v, false);
-    via_set_cb2(&v, true);
-    (void)via_read(&v, VIA_ORB);
-    CHECK(v.ifr & VIA_INT_CB2);                      /* non effacé en mode indépendant */
-    via_write(&v, VIA_PCR, 0x00);                    /* CB2 front descendant */
-    via_write(&v, VIA_IFR, 0x7F);
-    via_set_cb2(&v, false);
-    CHECK(v.ifr & VIA_INT_CB2);
-    via_write(&v, VIA_PCR, 0x01);                    /* CA1 front montant */
-    via_set_ca1(&v, false);
-    via_set_ca1(&v, true);
-    CHECK(v.ifr & VIA_INT_CA1);
-    (void)via_read(&v, VIA_ORA_NH);
-    CHECK(v.ifr & VIA_INT_CA1);                      /* ORA sans poignée de main : pas d'effacement */
-    (void)via_read(&v, VIA_ORA);
-    CHECK(!(v.ifr & VIA_INT_CA1));
-    via_set_cb1(&v, true);
-    via_set_cb1(&v, false);
-    CHECK(v.ifr & VIA_INT_CB1);                      /* CB1 front descendant (PCR bit 4 = 0) */
+    setup();
+    CHECK(m.via[0].cb2_in);                                    /* repos haut (MAME : write_cb2(1)) */
+    mt_write(&m, 0xBFCC, 0x60);                                /* CB2 entrée indépendante, front montant */
+    via_set_cb2_input(&m.via[0], false);
+    CHECK(!(mt_peek(&m, 0xBFCD) & 0x08));
+    via_set_cb2_input(&m.via[0], true);
+    CHECK(mt_peek(&m, 0xBFCD) & 0x08);
+    (void)mt_read(&m, 0xBFC0);                                 /* mode indépendant : ORB n'efface pas CB2 */
+    CHECK(mt_peek(&m, 0xBFCD) & 0x08);
+    mt_write(&m, 0xBFCC, 0x40);                                /* mode normal : la lecture d'ORB l'efface */
+    via_set_cb2_input(&m.via[0], false);
+    via_set_cb2_input(&m.via[0], true);
+    (void)mt_read(&m, 0xBFC0);
+    CHECK(!(mt_peek(&m, 0xBFCD) & 0x08));
 }
 
 int main(void)
 {
     test_power_on();
-    test_t1_one_shot();
-    test_t1_free_run();
-    test_acr_restarts_t1();
-    test_t2();
-    test_interrupt_registers();
-    test_ports();
-    test_control_lines();
-    printf("---- via6522 : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
+    test_reset_keeps_latches();
+    test_t1_irq_and_peek();
+    test_pb7_square();
+    test_cb2_input();
+    printf("---- via6522 (socle) : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

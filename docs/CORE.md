@@ -37,18 +37,23 @@ Le cœur ne contient **pas** de 6502 : il répond aux accès bus du processeur (
 - Codes `$80-$FF` hors chunky : générateur de caractères programmable, non émulé (vide).
 - Vecteurs de TANBUG V3B : NMI → `$0007`, RESET → `$FC00`, IRQ → `$0004` (sauts en page zéro).
 
-## TANEX (`src/via6522.c` et `microtan.c`, d'après MAME `tanex.cpp`, `6522via.cpp`, `mos6551.cpp`)
+## TANEX (`microtan.c` et VIA unique du socle, d'après MAME `tanex.cpp`, `mos6551.cpp`)
 
-- VIA 6522 avancée à chaque cycle, synchronisation des timers de MAME : interruption N + 3 cycles après
-  l'écriture du compteur, relecture = cycles restants − 3 ; roue libre avec PB7 ; T2 monocoup ;
-  lignes CA1, CB1, CB2 (fronts selon le PCR) ; latches à la mise sous tension `$B5F3`/`$FFFF` (MAME) ;
-  écrire l'ACR en roue libre relance T1 depuis son compteur (MAME).
+- **VIA unique du socle** (`src/chips/via6522.c` de reload, étiquette `socle-2026-10-01-20`, depuis v0.19.0 ;
+  décision de bmarty) à la place de notre VIA. Validée par les tests VICE (VIC-20). Réglée comme MAME là où
+  le matériel n'est pas mesuré : compteurs T1/T2 qui décomptent dès la mise sous tension et après un reset
+  (`via_set_free_counters`, nécessaire à mooncresta), latch T1 à `$B5F3` à l'allumage (MAME : relevé sur un
+  VIC-20) ; reset : latches, compteurs et registre à décalage gardés (fiche Rockwell) ; entrée CB2 au repos
+  haut (MAME `write_cb2(1)`). Fin d'un monostable de T1 : **comme le matériel** (rechargement depuis le latch,
+  mesuré par les tests VICE), MAME repart de FFFF : d'où l'écart connu du son de berzerk (golden).
+  Calage des timers : VICE (période N + 2) ; le décalage d'un cycle de lecture avec MAME n'a aucun effet
+  sur le golden (mesure de la session reload).
 - Ordre dans `mt_host` et le firmware : l'accès est servi, puis `mt_tick` avance d'un cycle.
 - Port A de la VIA n° 1 : joystick, `$FF` au repos (actif bas : bouton 1, 2, gauche, haut, droite, bas
   sur les bits 2-7).
 - ACIA 6551 : statut lu `$60` (comme MAME sans périphérique série), donnée `$00`, commande et contrôle
   mémorisés ; aucune transmission.
-- Non modélisés : registre à décalage de la VIA, comptage d'impulsions PB6, poignées de main CA2/CB2.
+- La VIA du socle modélise aussi le registre à décalage, le comptage d'impulsions PB6 et les poignées de main.
 
 ## Colour VDU (`src/mpvdu.c`, d'après MAME `mpvdu.cpp`, `mc6845.cpp`)
 

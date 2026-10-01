@@ -8,9 +8,9 @@ PICO_SDK_PATH ?= $(HOME)/pico-sdk
 PICO_BUILD = $(BUILD)/pico
 # Briques du socle Neo6502 (reload-emulator) à une étiquette épinglée (ADR 0004) : scripts/fetch_socle.sh.
 SOCLE = $(BUILD)/socle
-SOCLE_TAG ?= socle-2026-10-01-14
-CORE_SRC = src/microtan.c src/via6522.c src/bulldog.c src/mpvdu.c src/teletext.c src/tandos.c src/tape.c
-CORE_DEP = $(CORE_SRC) src/microtan.h src/via6522.h src/bulldog.h src/mpvdu.h src/teletext.h src/tandos.h src/tape.h $(SOCLE)/SOCLE
+SOCLE_TAG ?= socle-2026-10-01-20
+CORE_SRC = src/microtan.c $(SOCLE)/src/chips/via6522.c src/bulldog.c src/mpvdu.c src/teletext.c src/tandos.c src/tape.c
+CORE_DEP = $(CORE_SRC) src/microtan.h src/bulldog.h src/mpvdu.h src/teletext.h src/tandos.h src/tape.h $(SOCLE)/SOCLE
 CORE_INC = -I$(SOCLE)/src/chips -I$(SOCLE)/src/systems -I$(SOCLE)/src
 # Menu OSD et disquettes par neo_storage (socle : osd.h, neo_storage.h)
 MENU_SRC = src/disks.c src/mt_menu.c src/wavfile.c
@@ -58,9 +58,9 @@ $(BUILD)/tnfsd/bin/tnfsd:
 	grep -q "TNFSD_PORT.$(TNFS_TEST_PORT)" $(BUILD)/tnfsd/config.h
 	$(MAKE) -s -C $(BUILD)/tnfsd OS=LINUX >/dev/null 2>&1
 
-$(BUILD)/test_via: tests/test_via.c src/via6522.c src/via6522.h
+$(BUILD)/test_via: tests/test_via.c $(CORE_DEP)
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ tests/test_via.c src/via6522.c
+	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_via.c $(CORE_SRC)
 
 test-via: $(BUILD)/test_via
 	./$(BUILD)/test_via

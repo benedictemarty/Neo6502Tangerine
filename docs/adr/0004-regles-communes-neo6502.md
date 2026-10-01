@@ -51,6 +51,7 @@ plutôt que d'en garder une copie modifiée, en épinglant une étiquette `socle
 - `audio.c` pour le son (AY-3-8910) ;
 - `neo_multiboot.h` pour Pause → firmware Neo6502.
 
-La VIA `src/via6522.c` est la 4ᵉ implémentation du parc (reload, Telestrat, Vic20) : elle entre dans
-l'arbitrage de la VIA unique (étape 4b), avec les tests VICE du Vic20 comme référence ; la session
-reload-emulator préviendra au début de l'arbitrage.
+VIA unique (étape 4b, v0.19.0, décision de bmarty) : notre `src/via6522.c` (4ᵉ implémentation du parc,
+calée sur MAME) est remplacée par celle du socle (`src/chips/via6522.c`, validée par les tests VICE du
+Vic20), réglée comme MAME là où le matériel n'est pas mesuré (compteurs en marche à l'allumage, latch
+`$B5F3`) ; la fin d'un monostable suit le matériel : son de berzerk en écart connu du golden MAME.

@@ -215,10 +215,11 @@ static void test_tanex(void)
     mt_write(&m, 0xBFC4, 5);
     mt_write(&m, 0xBFC5, 0);
     CHECK(!mt_irq(&m));
-    (void)mt_tick(&m, 7);
+    (void)mt_tick(&m, 5);
     CHECK(!mt_irq(&m));
-    (void)mt_tick(&m, 1);
-    CHECK(mt_irq(&m));
+    int at = 5;                                         /* N + 1 à N + 3 : calage fin vérifié par le golden MAME */
+    while (!mt_irq(&m) && at < 12) { (void)mt_tick(&m, 1); at++; }
+    CHECK(mt_irq(&m) && at >= 6 && at <= 8);
     (void)mt_read(&m, 0xBFC4);
     CHECK(!mt_irq(&m));
     /* VIA n° 2 indépendante */
@@ -638,9 +639,9 @@ static void test_tape(void)
     mt_attach_tape(&m, &t);
     mt_write(&m, 0xBFCC, 0x40);                              /* PCR : CB2 en entrée, front montant */
     mt_tick(&m, 700);                                        /* échantillon 0 : bas */
-    CHECK(!m.via[0].cb2 && !(m.via[0].ifr & VIA_INT_CB2));
+    CHECK(!m.via[0].cb2_in && !(m.via[0].ifr & VIA_INT_CB2));
     mt_tick(&m, 90);                                         /* échantillon 1 : haut, front montant */
-    CHECK(m.via[0].cb2 && (m.via[0].ifr & VIA_INT_CB2));
+    CHECK(m.via[0].cb2_in && (m.via[0].ifr & VIA_INT_CB2));
     tp_record(&t, tape_sink, NULL, 750000);
     mt_write(&m, 0xBFCB, 0xC0);                              /* ACR : T1 en roue libre, carré sur PB7 */
     mt_write(&m, 0xBFC4, 10);

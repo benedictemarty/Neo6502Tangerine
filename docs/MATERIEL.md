@@ -22,7 +22,7 @@ TANBUG : `M` (examiner/modifier la mémoire), `L` (lister un bloc), `G` (exécut
 
 | Carte | Contenu | Adresses (MAME) | Projet |
 |---|---|---|---|
-| TANEX | 7 Ko RAM ; 5 supports d'EPROM (BASIC, XBUG…) ; 2 VIA 6522 dont une pour la **cassette** (CUTS 300 bauds et ≈ 2400 bauds, voir [CASSETTE.md](CASSETTE.md)) ; UART 6551 : **liaison série** | RAM `$0400-$1FFF`, VIA `$BFC0`/`$BFE0`, ACIA `$BFD0`, ROM `$C000-$F7FF` | ✅ RAM, ROM, 2 VIA (sans registre à décalage) ; ACIA minimale (pas de série) ; – cassette |
+| TANEX | 7 Ko RAM ; 5 supports d'EPROM (BASIC, XBUG…) ; 2 VIA 6522 dont une pour la **cassette** (CUTS 300 bauds et ≈ 2400 bauds, voir [CASSETTE.md](CASSETTE.md)) ; UART 6551 : **liaison série** | RAM `$0400-$1FFF`, VIA `$BFC0`/`$BFE0`, ACIA `$BFD0`, ROM `$C000-$F7FF` | ✅ RAM, ROM, 2 VIA (VIA unique du socle) ; ACIA minimale (pas de série) ; ✅ cassette (WAV) |
 | TANRAM | 40 Ko (32 Ko dynamique + 8 Ko statique) ; jusqu'à 48 Ko au total | `$2000-$BBFF` | – |
 | Graphismes haute résolution | 256×256 monochrome, 8 Ko de RAM statique (aussi utilisable comme mémoire), 32 octets par ligne, bit de poids fort à gauche ; 3 cartes = couleur (une par canon) ; interrupteurs d'adresse (conseillé `$8000-$9FFF`), bloc/inhibition RAM ; modulateur propre ; TANBUG V2.3 `$FB14` écrit en mode page (Tansoft Gazette n° 1) | `$8000-$9FFF` (conseillé) | – |
 | TANDOS 65 | contrôleur FD1793 (ou MB8877A), jusqu'à 4 lecteurs 35 à 80 pistes, simple ou double face ; FM simple densité IBM 3740, 9 puis 10 secteurs de 256 octets par piste (manuel TANDOS-R) ; TANFORTH sur disque | FDC `$BF90-$BF93`, carte `$BF94` | – |

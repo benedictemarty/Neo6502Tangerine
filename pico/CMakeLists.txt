@@ -89,7 +89,7 @@ add_executable(microtan
     ui.c
     usb_kbd.c
     ${MT_ROOT}/src/microtan.c
-    ${MT_ROOT}/src/via6522.c
+    ${MT_SOCLE}/src/chips/via6522.c
     ${MT_ROOT}/src/bulldog.c
     ${MT_ROOT}/src/mpvdu.c
     ${MT_ROOT}/src/teletext.c
@@ -135,9 +135,11 @@ target_compile_definitions(microtan PRIVATE
     CFG_TUH_CDC_TX_BUFSIZE=256)
 
 # Avertissements bloquants pour notre code seulement (pas pour PicoDVI ni le SDK).
+# VIA unique du socle : fonctions appelées à chaque cycle de bus placées en RAM (comme l'Oric de reload).
+set_source_files_properties(${MT_SOCLE}/src/chips/via6522.c PROPERTIES COMPILE_DEFINITIONS "VIA6522_HOT=__attribute__((section(\".time_critical.via\")))")
 # Rendu du cœur 1 : pas de table de saut (switch), qui serait en flash.
 set_source_files_properties(${MT_ROOT}/src/teletext.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-fno-jump-tables")
-set_source_files_properties(main.c ui.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/mpvdu.c ${MT_ROOT}/src/tandos.c ${MT_ROOT}/src/tape.c ${MT_ROOT}/src/wavfile.c ${MT_ROOT}/src/disks.c ${MT_ROOT}/src/mt_menu.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
+set_source_files_properties(main.c ui.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/mpvdu.c ${MT_ROOT}/src/tandos.c ${MT_ROOT}/src/tape.c ${MT_ROOT}/src/wavfile.c ${MT_ROOT}/src/disks.c ${MT_ROOT}/src/mt_menu.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 
 target_link_libraries(microtan

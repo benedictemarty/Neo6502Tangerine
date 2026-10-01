@@ -5,9 +5,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 RELOAD_DIR="${RELOAD_DIR:-$HOME/reload-emulator}"
-SOCLE_TAG="${SOCLE_TAG:-socle-2026-10-01-14}"
+SOCLE_TAG="${SOCLE_TAG:-socle-2026-10-01-20}"
 OUT="$ROOT/build/socle"
-FILES="src/chips/ay38910psg.h src/devices/hid_media.h src/devices/wd1793.h src/devices/oric_dsk.h src/systems/bbc_teletext_font.h
+FILES="src/chips/ay38910psg.h src/chips/via6522.c src/chips/via6522.h src/devices/hid_media.h src/devices/wd1793.h src/devices/oric_dsk.h src/systems/bbc_teletext_font.h
  platforms/rp2040/src/audio.c platforms/rp2040/src/audio.h
  src/osd/osd.h src/osd/osd_font.h
  src/devices/neo_storage.h src/devices/neo_tnfs.h src/devices/neo_esp_at.h src/devices/neo_dgram_serial.h

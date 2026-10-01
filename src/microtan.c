@@ -38,8 +38,10 @@ void mt_reset(mt_machine *m)
     if (m->disk)
         td_reset(m->disk);
     if (m->tanex) {
-        via_reset(&m->via[0]);
-        via_reset(&m->via[1]);
+        for (int i = 0; i < 2; i++) {
+            via_reset(&m->via[i]);              /* latches et compteurs gardés (fiche Rockwell) */
+            via_set_cb2_input(&m->via[i], true);  /* MAME tanex.cpp : write_cb2(1) au reset */
+        }
         m->acia_command = m->acia_control = 0;
     }
 }
@@ -74,8 +76,15 @@ void mt_enable_tanex(mt_machine *m, const uint8_t *rom)
         memcpy(m->tanex_rom, rom, MT_TANEX_ROM_SIZE);
     if (m->ram_size < MT_TANEX_RAM_END)
         m->ram_size = MT_TANEX_RAM_END;
-    via_init(&m->via[0]);
-    via_init(&m->via[1]);
+    for (int i = 0; i < 2; i++) {
+        /* VIA unique du socle, réglée comme MAME (golden) : compteurs qui décomptent dès la mise sous
+         * tension (mooncresta lit T1/T2 jamais écrits ; non mesuré sur le vrai circuit) et latch T1 à
+         * $B5F3 (6522via.cpp, device_start : valeurs relevées sur un VIC-20). Fin d'un monostable : comme
+         * le matériel (rechargement depuis le latch), pas comme MAME (FFFF) : d'où l'écart du son de berzerk. */
+        via_init(&m->via[i]);
+        m->via[i].t1_latch = 0xB5F3;
+        via_set_free_counters(&m->via[i], true);
+    }
     mt_reset(m);
 }
 
@@ -221,7 +230,7 @@ MT_HOT void mt_key(mt_machine *m, uint8_t ascii)
 
 MT_HOT bool mt_irq(const mt_machine *m)
 {
-    return m->kbd_int || (m->tanex && (via_irq(&m->via[0]) || via_irq(&m->via[1]))) ||
+    return m->kbd_int || (m->tanex && (m->via[0].irq_line || m->via[1].irq_line)) ||
            (m->disk && td_irq(m->disk));
 }
 
@@ -232,8 +241,8 @@ MT_HOT bool mt_tick(mt_machine *m, int cycles)
             via_tick(&m->via[0]);
             via_tick(&m->via[1]);
             if (m->tape) {                              /* cassette : PB7 -> bande, bande -> CB2 */
-                bool in = tp_tick(m->tape, (via_port_b(&m->via[0]) & 0x80) != 0);
-                if (in != m->via[0].cb2) via_set_cb2(&m->via[0], in);
+                bool in = tp_tick(m->tape, via_get_pb7(&m->via[0]));
+                if (in != m->via[0].cb2_in) via_set_cb2_input(&m->via[0], in);
             }
         }
     if (m->sound)

@@ -24,7 +24,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "via6522.h"
+#include "via6522.h"                 /* VIA unique du socle (src/chips/via6522.c de reload) */
 #include "bulldog.h"
 #include "mpvdu.h"
 #include "tandos.h"
@@ -61,7 +61,7 @@ typedef struct {
     int      nmi_countdown;         /* < 0 : aucune NMI en attente */
     bool     tanex;                 /* carte TANEX présente */
     uint8_t  tanex_rom[MT_TANEX_ROM_SIZE];
-    via6522  via[2];                /* VIA n° 1 ($BFC0), n° 2 ($BFE0) */
+    via6522_t via[2];               /* VIA n° 1 ($BFC0), n° 2 ($BFE0) */
     uint8_t  acia_command, acia_control;
     bool     colour_vdu;            /* Colour VDU de Mousepacket présente ($A000-$A7FF) */
     mpvdu    cvdu;
