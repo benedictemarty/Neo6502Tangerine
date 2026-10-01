@@ -71,6 +71,7 @@ add_executable(microtan
     ${MT_ROOT}/src/microtan.c
     ${MT_ROOT}/src/via6522.c
     ${MT_ROOT}/src/bulldog.c
+    ${MT_ROOT}/src/mpvdu.c
     ${MT_SOCLE}/platforms/rp2040/src/audio.c
     ${MT_ROOT}/src/hid_keys.c
     ${MT_ROOT}/src/scale.c
@@ -98,7 +99,7 @@ target_compile_definitions(microtan PRIVATE
     $<$<BOOL:${MT_SOUND}>:MT_SOUND=1>)
 
 # Avertissements bloquants pour notre code seulement (pas pour PicoDVI ni le SDK).
-set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
+set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/mpvdu.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 
 target_link_libraries(microtan

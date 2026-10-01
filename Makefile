@@ -69,7 +69,9 @@ pico-deps:
 # Firmware RP2040 : ignoré (SKIP) si pico-sdk, PicoDVI ou arm-none-eabi-gcc manquent.
 firmware: $(SOCLE)/SOCLE
 	@if [ -d "$(PICO_SDK_PATH)" ] && [ -f pico/lib/PicoDVI/software/libdvi/CMakeLists.txt ] && command -v arm-none-eabi-gcc >/dev/null; then \
-		cmake -S pico -B $(PICO_BUILD) -G Ninja -DPICO_SDK_PATH=$(PICO_SDK_PATH) >/dev/null && ninja -C $(PICO_BUILD) | tail -1; \
+		cmake -S pico -B $(PICO_BUILD) -G Ninja -DPICO_SDK_PATH=$(PICO_SDK_PATH) >/dev/null \
+		&& { ninja -C $(PICO_BUILD) > $(BUILD)/pico-ninja.log 2>&1 || { tail -20 $(BUILD)/pico-ninja.log; echo "FAIL  firmware (journal : $(BUILD)/pico-ninja.log)"; exit 1; }; } \
+		&& echo "PASS  firmware compilé ($(PICO_BUILD)/microtan.uf2)"; \
 	else echo "SKIP  firmware (pico-sdk, PicoDVI ou arm-none-eabi-gcc absent : make pico-deps)"; fi
 
 # Le firmware doit aussi compiler avec le pico-sdk 1.5.1 (SKIP s'il est absent).
