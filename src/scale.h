@@ -19,4 +19,8 @@ void sc_line(const uint32_t table[256], const uint8_t bytes[32], uint32_t *words
 /* Ligne Microtan (0-255) affichée sur la ligne d d'un écran de height lignes (plus proche voisin). */
 int sc_source_line(int d, int height);
 
+/* Ligne en couleurs (n pixels, valeurs 0-7 : bit 0 rouge, bit 1 vert, bit 2 bleu), centrée dans width pixels
+ * (multiple de 32), en trois plans 1 bpp (bit 0 du mot = pixel de gauche), pour tmds_encode_1bpp. */
+void sc_planes(const uint8_t *colours, int n, int width, uint32_t *red, uint32_t *green, uint32_t *blue);
+
 #endif

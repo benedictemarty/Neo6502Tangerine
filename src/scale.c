@@ -50,3 +50,19 @@ int sc_source_line(int d, int height)
 {
     return d * 256 / height;
 }
+
+SC_HOT void sc_planes(const uint8_t *colours, int n, int width, uint32_t *red, uint32_t *green, uint32_t *blue)
+{
+    static volatile uint32_t zero;                    /* pas de memset (en flash sur le RP2040) */
+    int words = width / 32, left = (width - n) / 2;
+    for (int i = 0; i < words; i++) { red[i] = zero; green[i] = zero; blue[i] = zero; }
+    for (int x = 0; x < n; x++) {
+        uint8_t c = colours[x];
+        if (!c) continue;
+        unsigned p = (unsigned)(left + x), w = p >> 5;
+        uint32_t m = 1u << (p & 31);
+        if (c & 1) red[w] |= m;
+        if (c & 2) green[w] |= m;
+        if (c & 4) blue[w] |= m;
+    }
+}

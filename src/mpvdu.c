@@ -42,5 +42,3 @@ void mv_write(mpvdu *v, uint16_t addr, uint8_t value)
     }
 }
 
-uint16_t mv_start(const mpvdu *v) { return (uint16_t)((v->reg[12] << 8) | v->reg[13]); }
-uint16_t mv_cursor(const mpvdu *v) { return (uint16_t)((v->reg[14] << 8) | v->reg[15]); }

@@ -29,6 +29,13 @@ Il reste à choisir comment servir le bus, comment afficher l'image 256×256, et
    65C02 de Phosphoneo, via `cosim_bb.c`. Le firmware exporte `state`, `diag_layout` et
    `kbd_raw_key_down` (mêmes conventions que reload) ; DVI, USB et core1 sont court-circuités (HLE).
 
+## Révision (v0.13.0, 2026-10-01)
+
+Pour la Colour VDU (768 × 500, 8 couleurs), le firmware passe en **960 × 544 à 60 Hz** (372 MHz, 1,30 V, mode du
+Telestrat validé sur la carte et l'écran de bmarty), avec la répétition verticale 2 de PicoDVI (règle 3 commune) et
+3 plans de couleur (règle 1). L'écran de base y gagne une mise à l'échelle exacte (×3, ×2) ; le budget par tampon
+double (~59 µs). Le choix 800 × 480 (point 3 ci-dessus) est donc remplacé.
+
 ## Conséquences
 
 - Vérifié sans carte : RAM `$0000-$03FF` du firmware identique à `mt_host` (donc à MAME) après

@@ -30,4 +30,9 @@ void tt_frame_rows(const mpvdu *v, bool bottom[TT_ROWS]);
 /* Ligne y (0-499) : TT_W octets de couleur 0-7. frame : compteur d'images (clignotements). */
 void tt_render_line(const mpvdu *v, const bool bottom[TT_ROWS], int y, unsigned frame, uint8_t *out);
 
+/* Même ligne, directement en trois plans 1 bpp (bit 0 du mot = pixel de gauche) centrés dans width pixels
+ * (multiple de 32) : chemin du firmware, par motifs de 12 bits (identique à tt_render_line + sc_planes). */
+void tt_render_planes(const mpvdu *v, const bool bottom[TT_ROWS], int y, unsigned frame, int width,
+                      uint32_t *red, uint32_t *green, uint32_t *blue);
+
 #endif

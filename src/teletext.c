@@ -60,7 +60,7 @@ TT_HOT static uint16_t gfx_data(uint8_t data, int row, bool separated)
 
 static uint8_t vram(const mpvdu *v, unsigned addr) { return v->ram[addr & (MV_SIZE - 1)]; }
 
-void tt_frame_rows(const mpvdu *v, bool bottom[TT_ROWS])
+TT_HOT void tt_frame_rows(const mpvdu *v, bool bottom[TT_ROWS])
 {
     unsigned start = mv_start(v);
     bool prev_bottom = false;
@@ -74,9 +74,13 @@ void tt_frame_rows(const mpvdu *v, bool bottom[TT_ROWS])
     }
 }
 
-TT_HOT void tt_render_line(const mpvdu *v, const bool bottom[TT_ROWS], int y, unsigned frame, uint8_t *out)
+/* Une rangée de caractères : motif de 12 bits (bit 11 = pixel de gauche) et couleurs allumée / éteinte par case. */
+typedef struct { uint16_t bits[TT_COLS]; uint8_t on[TT_COLS], off[TT_COLS]; } tt_cells;
+
+TT_HOT static void render_cells(const mpvdu *v, const bool bottom[TT_ROWS], int y, unsigned frame, tt_cells *cells)
 {
-    int sy = y / TT_CHAR_H, ra = y % TT_CHAR_H;
+    /* y / 20 sans division (en flash sur le RP2040) : exact pour 0 <= y < 500 (vérifié). */
+    int sy = (int)(((unsigned)y * 3277u) >> 16), ra = y - sy * TT_CHAR_H;
     bool bot = bottom[sy];
     unsigned base = mv_start(v) + (unsigned)(bot ? sy - 1 : sy) * TT_COLS;
     unsigned cursor = mv_cursor(v);
@@ -98,24 +102,19 @@ TT_HOT void tt_render_line(const mpvdu *v, const bool bottom[TT_ROWS], int y, un
         bool cur_gfx = next_gfx, cur_sep = next_sep;
 
         if (data < 0x20) {                          /* contrôle (MAME process_control_character) */
-            switch (data) {
-            case 0x01: case 0x02: case 0x03: case 0x04: case 0x05: case 0x06: case 0x07:
-                graphics = false; fg = data & 7; next_gfx = false; break;
-            case 0x08: flash = true; break;
-            case 0x09: flash = false; break;
-            case 0x0C: dbl = false; break;
-            case 0x0D: dbl = true; break;
-            case 0x11: case 0x12: case 0x13: case 0x14: case 0x15: case 0x16: case 0x17:
-                graphics = true; fg = data & 7; next_gfx = true; next_sep = separated; break;
-            case 0x18: fg = prev_col = bg; break;
-            case 0x19: separated = false; next_sep = false; break;
-            case 0x1A: separated = true; next_sep = graphics; break;
-            case 0x1C: bg = 0; break;
-            case 0x1D: bg = fg; break;
-            case 0x1E: hold = true; break;
-            case 0x1F: hold = false; break;
-            default: break;
-            }
+            if (data >= 0x01 && data <= 0x07) { graphics = false; fg = data & 7; next_gfx = false; }
+            else if (data == 0x08) flash = true;
+            else if (data == 0x09) flash = false;
+            else if (data == 0x0C) dbl = false;
+            else if (data == 0x0D) dbl = true;
+            else if (data >= 0x11 && data <= 0x17) { graphics = true; fg = data & 7; next_gfx = true; next_sep = separated; }
+            else if (data == 0x18) fg = prev_col = bg;
+            else if (data == 0x19) { separated = false; next_sep = false; }
+            else if (data == 0x1A) { separated = true; next_sep = graphics; }
+            else if (data == 0x1C) bg = 0;
+            else if (data == 0x1D) bg = fg;
+            else if (data == 0x1E) hold = true;
+            else if (data == 0x1F) hold = false;
             if (gfx_prev && (hold_prev || hold) && dbl == dbl_prev) {
                 data = held;
                 if (data >= 0x40 && data < 0x60) data = 0x20;
@@ -142,8 +141,45 @@ TT_HOT void tt_render_line(const mpvdu *v, const bool bottom[TT_ROWS], int y, un
             bits = gfx_data(data, r, cur_sep);
 
         uint8_t inv = (uint8_t)(((raw & 0x80) ? 7 : 0) ^ ((cursor_on && addr == cursor) ? 7 : 0));
-        uint8_t on = (uint8_t)(prev_col ^ inv), off = (uint8_t)(bg ^ inv);
+        cells->bits[col] = bits & 0xFFF;
+        cells->on[col] = (uint8_t)(prev_col ^ inv);
+        cells->off[col] = (uint8_t)(bg ^ inv);
+    }
+}
+
+void tt_render_line(const mpvdu *v, const bool bottom[TT_ROWS], int y, unsigned frame, uint8_t *out)
+{
+    tt_cells cells;
+    render_cells(v, bottom, y, frame, &cells);
+    for (int col = 0; col < TT_COLS; col++)
         for (int b = 11; b >= 0; b--)
-            *out++ = (bits >> b) & 1 ? on : off;
+            *out++ = (cells.bits[col] >> b) & 1 ? cells.on[col] : cells.off[col];
+}
+
+/* Inversion de 4 bits (en RAM : lue par le cœur 1). */
+static uint8_t TT_RAM rev4[16] = { 0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15 };
+
+TT_HOT void tt_render_planes(const mpvdu *v, const bool bottom[TT_ROWS], int y, unsigned frame, int width,
+                             uint32_t *red, uint32_t *green, uint32_t *blue)
+{
+    static volatile uint32_t zero;                  /* pas de memset (en flash sur le RP2040) */
+    tt_cells cells;
+    uint32_t *plane[3] = { red, green, blue };
+    int words = width / 32;
+    for (int i = 0; i < words; i++) { red[i] = zero; green[i] = zero; blue[i] = zero; }
+    render_cells(v, bottom, y, frame, &cells);
+    unsigned pos = (unsigned)(width - TT_W) / 2;
+    for (int col = 0; col < TT_COLS; col++, pos += TT_CHAR_W) {
+        uint32_t b = cells.bits[col];
+        /* bit 11 (gauche) -> bit 0 : inversion des 12 bits */
+        uint32_t rb = ((uint32_t)rev4[b & 15] << 8) | ((uint32_t)rev4[(b >> 4) & 15] << 4) | rev4[b >> 8];
+        uint32_t nb = ~rb & 0xFFF;
+        unsigned w = pos >> 5, sh = pos & 31;
+        for (int p = 0; p < 3; p++) {
+            uint32_t pat = (((cells.on[col] >> p) & 1) ? rb : 0) | (((cells.off[col] >> p) & 1) ? nb : 0);
+            if (!pat) continue;
+            plane[p][w] |= pat << sh;
+            if (sh > 32 - TT_CHAR_W) plane[p][w + 1] |= pat >> (32 - sh);
+        }
     }
 }

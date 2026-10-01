@@ -62,6 +62,20 @@ int main(void)
     for (int y = 0; y < 256; y++) ok &= count[y] == 1 || count[y] == 2;
     CHECK(ok);                                                   /* chaque ligne affichée 1 ou 2 fois */
 
+    /* Plans de couleur : rouge en x = 0, jaune (rouge + vert) en x = 1, blanc en x = n - 1, centrés dans 960. */
+    uint8_t cols[768] = {0};
+    uint32_t r[30], g[30], b[30];
+    cols[0] = 1; cols[1] = 3; cols[767] = 7;
+    sc_planes(cols, 768, 960, r, g, b);
+    int left = (960 - 768) / 2;
+    CHECK(pixel(r, left) && !pixel(g, left) && !pixel(b, left));
+    CHECK(pixel(r, left + 1) && pixel(g, left + 1) && !pixel(b, left + 1));
+    CHECK(pixel(r, left + 767) && pixel(g, left + 767) && pixel(b, left + 767));
+    int on = 0;
+    for (int x = 0; x < 960; x++) on += pixel(r, x) + pixel(g, x) + pixel(b, x);
+    CHECK(on == 1 + 2 + 3);                                      /* rien d'autre, marges comprises */
+    CHECK(check_line(table, bytes, 960));                        /* écran de base en 960 : marge de 96 */
+
     printf("---- scale : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

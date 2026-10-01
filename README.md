@@ -2,8 +2,9 @@
 
 Projet d'émulation du **Tangerine Microtan 65** pour le Neo6502.
 
-**État (v0.9.2)** : fonctionne sur la carte Olimex Neo6502 : le vrai W65C02 exécute TANBUG, le BASIC
-Microsoft de TANEX et les jeux du menu F1 ; image HDMI 800×480, clavier USB.
+**État (v0.13.0)** : fonctionne sur la carte Olimex Neo6502 (validé jusqu'à v0.9.x) : le vrai W65C02 exécute
+TANBUG, le BASIC Microsoft de TANEX et les jeux du menu F1 ; clavier USB. Depuis : son (carte Bulldog), Colour VDU
+(Télétexte 64 × 25, variante `make firmware-vdu`), HDMI 960 × 544 en couleur — à essayer sur la carte.
 
 > ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 

@@ -115,6 +115,29 @@ int main(void)
     v.reg[10] = 0x20;
     render(220 + 4, 0);
     CHECK(count(60, 72, 0) == 12);                           /* mode « pas de curseur » */
+    v.reg[10] = 0x00;                                        /* curseur fixe pour la comparaison qui suit */
+
+    /* Chemin du firmware : plans directs identiques à tt_render_line + placement centré dans 960, sur toutes
+     * les lignes de l'écran de test (couleurs, mosaïques, double hauteur, inversion, curseur, clignotement). */
+    {
+        uint32_t r[30], g[30], b[30];
+        int same = 1;
+        for (unsigned frame = 0; frame < 64; frame += 16) {
+            tt_frame_rows(&v, bottom);
+            for (int y = 0; y < TT_H; y++) {
+                tt_render_line(&v, bottom, y, frame, line);
+                tt_render_planes(&v, bottom, y, frame, 960, r, g, b);
+                for (int x = 0; x < 960; x++) {
+                    int lx = x - (960 - TT_W) / 2;
+                    uint8_t want = (lx >= 0 && lx < TT_W) ? line[lx] : 0;
+                    uint8_t got = (uint8_t)(((r[x >> 5] >> (x & 31)) & 1) | (((g[x >> 5] >> (x & 31)) & 1) << 1) |
+                                            (((b[x >> 5] >> (x & 31)) & 1) << 2));
+                    if (got != want) same = 0;
+                }
+            }
+        }
+        CHECK(same);
+    }
 
     printf("---- teletext : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

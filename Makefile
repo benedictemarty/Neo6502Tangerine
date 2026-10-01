@@ -17,7 +17,7 @@ PICO_SDK15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/pico-sdk
 PICO_TINYUSB15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/tinyusb
 BUILD   := build
 
-.PHONY: all references roms socle test-core1 test-teletext host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
+.PHONY: all references roms socle test-core1 firmware-vdu test-teletext host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
 
 all: test
 
@@ -100,8 +100,17 @@ cosim:
 test-cosim: firmware cosim $(BUILD)/mt_host
 	./tests/test_cosim.sh
 
-test-core1: firmware
+test-core1: firmware firmware-vdu
 	./tests/test_core1_flash.sh
+	ELF=$(BUILD)/pico-vdu/microtan.elf ./tests/test_core1_flash.sh
+
+# Variante Colour VDU (TANBUG V3B, F2 bascule d'écran).
+firmware-vdu: $(SOCLE)/SOCLE
+	@if [ -d "$(PICO_SDK_PATH)" ] && [ -f pico/lib/PicoDVI/software/libdvi/CMakeLists.txt ] && command -v arm-none-eabi-gcc >/dev/null; then \
+		cmake -S pico -B $(BUILD)/pico-vdu -G Ninja -DPICO_SDK_PATH=$(PICO_SDK_PATH) -DMT_COLOUR_VDU=ON >/dev/null \
+		&& { ninja -C $(BUILD)/pico-vdu > $(BUILD)/pico-vdu-ninja.log 2>&1 || { tail -20 $(BUILD)/pico-vdu-ninja.log; echo "FAIL  firmware Colour VDU"; exit 1; }; } \
+		&& echo "PASS  firmware Colour VDU compilé ($(BUILD)/pico-vdu/microtan.uf2)"; \
+	else echo "SKIP  firmware Colour VDU"; fi
 
 test-roms:
 	./tests/test_roms.sh

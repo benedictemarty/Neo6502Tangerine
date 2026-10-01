@@ -26,7 +26,8 @@ void    mv_init(mpvdu *v);
 bool    mv_owns(uint16_t addr);                      /* $A000-$A7FF */
 uint8_t mv_read(const mpvdu *v, uint16_t addr);      /* sans effet de bord */
 void    mv_write(mpvdu *v, uint16_t addr, uint8_t value);
-uint16_t mv_start(const mpvdu *v);                   /* adresse de début d'affichage (R12-R13) */
-uint16_t mv_cursor(const mpvdu *v);                  /* adresse du curseur (R14-R15) */
+/* En ligne : appelées par le rendu (cœur 1 du RP2040, qui ne doit rien exécuter en flash). */
+static inline uint16_t mv_start(const mpvdu *v) { return (uint16_t)((v->reg[12] << 8) | v->reg[13]); }   /* R12-R13 */
+static inline uint16_t mv_cursor(const mpvdu *v) { return (uint16_t)((v->reg[14] << 8) | v->reg[15]); }  /* R14-R15 */
 
 #endif

@@ -33,6 +33,7 @@
 #include "scale.h"
 #include "snapshot.h"
 #include "hid_keys.h"
+#include "teletext.h"
 
 #ifndef MT_RAM_SIZE
 #define MT_RAM_SIZE 0x400
@@ -43,15 +44,22 @@
 #define BATCH_CYCLES      (MT_CLOCK_HZ / 1000000u * BATCH_US + (MT_CLOCK_HZ % 1000000u) * BATCH_US / 1000000u)
 #define RESET_CYCLES      16
 
-#define FRAME_WIDTH       800
-#define FRAME_HEIGHT      480
-#define DVI_TIMING        dvi_timing_800x480p_60hz
+/* 960 x 544 à 60 Hz (372 MHz, 1,30 V : mode du Telestrat, validé sur la carte et l'écran de bmarty). PicoDVI
+ * répète chaque tampon deux fois (DVI_VERTICAL_REPEAT = 2) : 272 tampons par image, ~59 µs chacun.
+ * Écran de base : 256 lignes doublées (×2 exact) ; Colour VDU : 768 x 500 -> 250 tampons (lignes paires du
+ * Télétexte, chaque ligne doublée). Couleur en trois plans 1 bpp (règle 1 de la stratégie commune). */
+#define FRAME_WIDTH       960
+#define FRAME_HEIGHT      544
+#define BUF_LINES         (FRAME_HEIGHT / 2)
+#define DVI_TIMING        dvi_timing_960x544p_60hz
+#define VREG_VSEL         VREG_VOLTAGE_1_30
 
 typedef struct {
     mt_machine mt;
 } state_t;
 
 state_t state;
+volatile bool show_vdu;                         /* écran affiché : Colour VDU (F2) ou écran de base */
 /* Pour les outils hôte : offset de la RAM 6502 dans state, taille de la machine. */
 volatile uint32_t diag_layout[2] = { offsetof(state_t, mt) + offsetof(mt_machine, mem), sizeof(mt_machine) };
 
@@ -71,6 +79,7 @@ bool hid_raw_key_down(uint8_t keycode)
 {
     if (keycode == HK_F1)  { if (menu_open) req_leave = true; else req_menu = true; return true; }
     if (keycode == HK_F12) { req_reset = true; return true; }
+    if (keycode == HK_F2 && state.mt.colour_vdu) { show_vdu = !show_vdu; return true; }
     if (menu_open && keycode == HK_ESC) { req_leave = true; return true; }
     return false;
 }
@@ -111,24 +120,48 @@ static void __not_in_flash_func(sound_sample)(uint8_t sample, void *user)
 
 struct dvi_inst dvi0;
 static uint32_t __not_in_flash("video") expand[256];     /* octet -> pixels agrandis (scale.c) */
-static uint8_t __not_in_flash("video") line_of[FRAME_HEIGHT];   /* ligne affichée -> ligne Microtan */
-static uint32_t __not_in_flash("video") pixels[FRAME_WIDTH / 32];
+static uint32_t __not_in_flash("video") planes[3][FRAME_WIDTH / 32];   /* rouge, vert, bleu */
+static bool __not_in_flash("video") tt_bottom[TT_ROWS];
+static unsigned tt_frame;
 
 static void video_tables(void)
 {
     sc_init(expand);
-    for (int d = 0; d < FRAME_HEIGHT; d++)
-        line_of[d] = (uint8_t)sc_source_line(d, FRAME_HEIGHT);
+    tt_init();
+}
+
+/* TMDS : voie 0 bleu, 1 vert, 2 rouge. */
+static inline void __not_in_flash_func(encode_planes)(uint32_t *tmdsbuf, uint32_t *r, uint32_t *g, uint32_t *b)
+{
+    tmds_encode_1bpp(b, tmdsbuf, FRAME_WIDTH);
+    tmds_encode_1bpp(g, tmdsbuf + FRAME_WIDTH / DVI_SYMBOLS_PER_WORD, FRAME_WIDTH);
+    tmds_encode_1bpp(r, tmdsbuf + 2 * FRAME_WIDTH / DVI_SYMBOLS_PER_WORD, FRAME_WIDTH);
 }
 
 /* Le cœur 1 ne doit exécuter aucun code en flash (rendu, IRQ DMA) : quand le cœur 0 sollicite la flash
  * (USB, jeux), un accès XIP s'allonge et la ligne n'est pas prête à temps (trait rouge de PicoDVI). */
 static void __not_in_flash_func(render_line)(int d, uint32_t *tmdsbuf)
 {
-    uint8_t bytes[MT_COLS];
-    mt_render_line(&state.mt, line_of[d], bytes);
-    sc_line(expand, bytes, pixels, FRAME_WIDTH);
-    tmds_encode_1bpp(pixels, tmdsbuf, FRAME_WIDTH);
+    static volatile uint32_t zero;
+    if (show_vdu && state.mt.colour_vdu) {
+        int y = d - (BUF_LINES - TT_H / 2) / 2;         /* 250 lignes centrées */
+        if (y >= 0 && y < TT_H / 2) {
+            tt_render_planes(&state.mt.cvdu, tt_bottom, 2 * y, tt_frame, FRAME_WIDTH, planes[0], planes[1], planes[2]);
+            encode_planes(tmdsbuf, planes[0], planes[1], planes[2]);
+            return;
+        }
+    } else {
+        int y = d - (BUF_LINES - MT_SCREEN_H) / 2;      /* 256 lignes centrées */
+        if (y >= 0 && y < MT_SCREEN_H) {
+            uint8_t bytes[MT_COLS];
+            mt_render_line(&state.mt, y, bytes);
+            sc_line(expand, bytes, planes[0], FRAME_WIDTH);
+            encode_planes(tmdsbuf, planes[0], planes[0], planes[0]);   /* blanc */
+            return;
+        }
+    }
+    for (int i = 0; i < FRAME_WIDTH / 32; i++) planes[0][i] = zero;   /* bordure noire */
+    encode_planes(tmdsbuf, planes[0], planes[0], planes[0]);
 }
 
 /* Mesures du cœur 1, lues par la sonde (tools/carte.py video) : durée maximale du rendu d'une ligne
@@ -145,7 +178,11 @@ static void __not_in_flash_func(core1_main)(void)
     dvi_start(&dvi0);
     uint32_t late_prev = 0;
     for (;;) {
-        for (int d = 0; d < FRAME_HEIGHT; d++) {
+        if (state.mt.colour_vdu) {                      /* une fois par image : doubles hauteurs, clignotement */
+            tt_frame_rows(&state.mt.cvdu, tt_bottom);
+            tt_frame++;
+        }
+        for (int d = 0; d < BUF_LINES; d++) {
             uint32_t *tmdsbuf;
             queue_remove_blocking_u32(&dvi0.q_tmds_free, &tmdsbuf);
             uint32_t t0 = systick_hw->cvr;
@@ -250,6 +287,7 @@ static void requests_service(void)
     if (req_menu && !menu_open) {               /* F1 : le 6502 est tenu en reset, le menu s'affiche */
         req_menu = false;
         menu_open = true;
+        show_vdu = false;                       /* le menu s'affiche sur l'écran de base */
         bus_hold_reset();
         menu_draw();
     }
@@ -273,7 +311,7 @@ static void requests_service(void)
 
 int main(void)
 {
-    vreg_set_voltage(VREG_VOLTAGE_1_20);
+    vreg_set_voltage(VREG_VSEL);
     sleep_ms(10);
     set_sys_clock_khz(DVI_TIMING.bit_clk_khz, true);
     stdio_init_all();
@@ -284,6 +322,10 @@ int main(void)
     mt_init(&state.mt, mt_rom, mt_charset, MT_RAM_SIZE);
 #ifdef MT_TANEX
     mt_enable_tanex(&state.mt, mt_tanex_rom);
+#endif
+#ifdef MT_COLOUR_VDU
+    mt_enable_colour_vdu(&state.mt);
+    show_vdu = true;
 #endif
 #ifdef MT_SOUND
     /* PWM GPIO20 + DMA. Sur le cœur 0, pas sur le cœur 1 comme reload : l'IRQ DMA 1 d'audio.c (socle)

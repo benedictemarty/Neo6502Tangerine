@@ -18,7 +18,7 @@ troisième est réglé en v0.6.2 (TinyUSB 0.21.0).
 |---|---|---|---|
 | 1 | 8 couleurs en 3 plans de 1 bit | image monochrome : `tmds_encode_1bpp`, `DVI_MONOCHROME_TMDS` | ✅ (sans objet pour la couleur) |
 | 2 | `dvi_init` avec verrous dédiés | `spin_lock_claim_unused(true)` ×2 | ✅ |
-| 3 | `DVI_VERTICAL_REPEAT` = 2 | **1** : 256 lignes Microtan ne tiennent pas dans 480 / 2 = 240 ; mise à l'échelle 480/256 (ADR 0003) | **écart justifié** |
+| 3 | `DVI_VERTICAL_REPEAT` = 2 | 2 depuis v0.13.0 (960 × 544 : 256 lignes doublées) ; 1 avant | ✅ |
 | 4 | `PICO_HEAP_SIZE=0x5800` | ajouté en v0.6.1 | ✅ |
 | 5 | code par cycle en RAM | `run_cycles`, `mt_*`, `via_*`, rendu de ligne : `.time_critical` / `__not_in_flash_func` | ✅ |
 | 6 | donnée de lecture tenue jusqu'à la descente de PHI2 ; PIO par défaut | donnée tenue (v0.6.1) ; bus en **bit-bang SIO** | ✅ / **écart** : le bit-bang permet la co-simulation par `cosim_bb` de Phosphoneo sans modification (le PIO du socle permettrait aussi `mt_tick` à chaque cycle) ; 750 kHz laisse ≈ 390 cycles RP2040 par cycle 6502 |

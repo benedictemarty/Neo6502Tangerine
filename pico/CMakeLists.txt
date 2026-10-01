@@ -31,11 +31,17 @@ if (NOT EXISTS ${MT_SOCLE}/SOCLE)
     message(FATAL_ERROR "Socle absent : make socle")
 endif()
 set(PICODVI_PATH ${CMAKE_CURRENT_LIST_DIR}/lib/PicoDVI CACHE PATH "PicoDVI (scripts/fetch_pico_deps.sh)")
-set(MT_ROM ${MT_ROOT}/roms/mt65/tanbug_orig.k3 CACHE FILEPATH "ROM moniteur 2 Ko")
+if (MT_COLOUR_VDU)
+    set(MT_ROM_DEFAULT ${MT_ROOT}/roms/mt65/tanbug3b.k3)      # TANBUG V3B : affiche sur la Colour VDU, connaît TANDOS
+else()
+    set(MT_ROM_DEFAULT ${MT_ROOT}/roms/mt65/tanbug_orig.k3)
+endif()
+set(MT_ROM ${MT_ROM_DEFAULT} CACHE FILEPATH "ROM moniteur 2 Ko")
 set(MT_CHARSET ${MT_ROOT}/roms/mt65/charset.rom CACHE FILEPATH "Jeu de caractères 2 Ko")
 set(MT_RAM_SIZE 0x400 CACHE STRING "RAM depuis $0000 (TANEX la porte à $2000 au moins)")
 option(MT_TANEX "Carte TANEX (BASIC, XBUG, VIA, RAM jusqu'à $1FFF)" ON)
 option(MT_SOUND "Carte son Bulldog (2 x AY-3-8910, sortie PWM GPIO20 par audio.c du socle)" ON)
+option(MT_COLOUR_VDU "Colour VDU de Mousepacket (64 x 25 Télétexte, F2 bascule d'écran) ; moniteur TANBUG V3B" OFF)
 # Jeux .dmp intégrés au firmware (menu F1) ; non versionnés (references/, scripts/fetch_references.sh).
 set(MT_GAMES_DIR ${MT_ROOT}/references/microtan65/programs CACHE PATH "Dossier des jeux .dmp/.m65 à intégrer")
 set(MT_TANEX_ROM ${MT_ROOT}/roms/mt65/tanex.rom CACHE FILEPATH "ROM TANEX 14 Ko ($C000-$F7FF)")
@@ -72,6 +78,7 @@ add_executable(microtan
     ${MT_ROOT}/src/via6522.c
     ${MT_ROOT}/src/bulldog.c
     ${MT_ROOT}/src/mpvdu.c
+    ${MT_ROOT}/src/teletext.c
     ${MT_SOCLE}/platforms/rp2040/src/audio.c
     ${MT_ROOT}/src/hid_keys.c
     ${MT_ROOT}/src/scale.c
@@ -84,21 +91,23 @@ target_include_directories(microtan PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}
     ${MT_ROOT}/src
     ${MT_SOCLE}/src/chips
+    ${MT_SOCLE}/src/systems
     ${MT_SOCLE}/platforms/rp2040/src
     ${PICODVI_PATH}/software/include)
 
 target_compile_definitions(microtan PRIVATE
     MT_PICO=1
-    PICO_HEAP_SIZE=0x5800       # tas réservé pour dvi_init (règle commune Neo6502 : échec à l'édition des liens plutôt que sur la carte)
+    PICO_HEAP_SIZE=0x7000       # 4 tampons TMDS de 5 760 octets (3 voies x 960 / 2 mots) + arrondi de malloc ; échec à l'édition des liens plutôt que sur la carte
     MT_RAM_SIZE=${MT_RAM_SIZE}
     DVI_DEFAULT_SERIAL_CONFIG=olimex_neo6502_cfg
-    DVI_VERTICAL_REPEAT=1
-    DVI_MONOCHROME_TMDS=1
-    DVI_N_TMDS_BUFFERS=6        # 2 retenus par le pipeline DMA : 4 lignes d'avance (sans répétition verticale, 31 µs par ligne)
+    DVI_N_TMDS_BUFFERS=4        # 3 voies (couleur) ; 2 retenus par le pipeline DMA, ~59 µs par tampon
     $<$<BOOL:${MT_TANEX}>:MT_TANEX=1>
-    $<$<BOOL:${MT_SOUND}>:MT_SOUND=1>)
+    $<$<BOOL:${MT_SOUND}>:MT_SOUND=1>
+    $<$<BOOL:${MT_COLOUR_VDU}>:MT_COLOUR_VDU=1>)
 
 # Avertissements bloquants pour notre code seulement (pas pour PicoDVI ni le SDK).
+# Rendu du cœur 1 : pas de table de saut (switch), qui serait en flash.
+set_source_files_properties(${MT_ROOT}/src/teletext.c PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror;-fno-jump-tables")
 set_source_files_properties(main.c usb_kbd.c ${MT_ROOT}/src/microtan.c ${MT_ROOT}/src/via6522.c ${MT_ROOT}/src/bulldog.c ${MT_ROOT}/src/mpvdu.c ${MT_ROOT}/src/snapshot.c ${MT_ROOT}/src/hid_keys.c ${MT_ROOT}/src/scale.c
     PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Werror")
 

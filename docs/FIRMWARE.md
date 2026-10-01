@@ -53,7 +53,12 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 | core | Rôle |
 |---|---|
 | core0 | bus 6502 en bit-bang (`bus.h`, donnée de lecture tenue jusqu'à la descente de PHI2), lots de 15 000 cycles toutes les 20 ms (750 kHz en moyenne), TinyUSB, file de touches |
-| core1 | DVI : chaque ligne rendue à la volée (`mt_render_line` + `sc_line`) puis encodée TMDS 1 bpp ; 6 tampons TMDS |
+| core1 | DVI 960 × 544 à 60 Hz (372 MHz, 1,30 V), répétition verticale 2 (272 tampons, ~59 µs chacun), 3 plans de couleur encodés 1 bpp, 4 tampons TMDS. Écran de base : 256 lignes doublées, ×3 en largeur ; Colour VDU : `tt_render_planes`, 250 tampons (lignes paires du Télétexte) |
+
+Depuis v0.13.0 (avant : 800 × 480 monochrome à 295,2 MHz, sans répétition verticale). **Variante Colour VDU**
+(`make firmware-vdu`, `-DMT_COLOUR_VDU=ON`) : TANBUG V3B, Colour VDU affichée au démarrage, **F2** bascule entre
+les deux écrans ; le menu F1 bascule sur l'écran de base. **Le mode 960 × 544 n'a pas encore été essayé avec ce
+firmware sur la carte** (validé par le Telestrat sur la même carte et le même écran).
 
 ### Traits rouges (v0.9.4)
 
