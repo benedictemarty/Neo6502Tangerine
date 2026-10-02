@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: EUPL-1.2 */
 #include "mt_menu.h"
+#include "osd/osd_panel.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -284,202 +285,208 @@ mm_action mm_key(mt_menu *m, int key)
     return a;
 }
 
-/* ---- Dessin ---- */
+/* ---- Dessin : brique commune du socle osd_panel.h (panneau de contrôle de l'Oric de reload : bandeau,
+ * panneaux titrés, barre de sélection, boutons, pied d'aide, sélecteur superposé) ; la mise en page est
+ * propre au Microtan : grille de 120 x 34 cellules (960 x 544). ---- */
 
-#define BG        OSD_ATTR(OSD_WHITE, OSD_BLUE)
-#define TITLE     OSD_ATTR(OSD_YELLOW, OSD_BLUE)
-#define FRAME     OSD_ATTR(OSD_CYAN, OSD_BLUE)
-#define HEAD      OSD_ATTR(OSD_CYAN, OSD_BLUE)
-#define DIM       OSD_ATTR(OSD_CYAN, OSD_BLUE)
-#define SEL       OSD_ATTR(OSD_BLACK, OSD_CYAN)
-#define OK        OSD_ATTR(OSD_GREEN, OSD_BLUE)
-#define ERR       OSD_ATTR(OSD_RED, OSD_BLUE)
-#define WARN      OSD_ATTR(OSD_YELLOW, OSD_BLUE)
+/* Géométrie du panneau de l'Oric (oric_menu.h) : zone de 100 x 30 cellules centrée dans la grille,
+ * colonnes de 47 cellules en C + 2 et C + 51. */
+#define R0  ((OSD_ROWS - 30) / 2)
+#define C0  ((OSD_COLS - 100) / 2)
+#define LC  (C0 + 2)
+#define LW  47
+#define RC  (C0 + 51)
+#define RW  47
+#define POP_TOP   (R0 + 5)          /* sélecteur superposé (comme l'Oric : C + 12, 76 de large) */
+#define POP_LEFT  (C0 + 12)
+#define POP_W     76
 
-#define LEFT      4
-#define WIDTH     (OSD_COLS - 2 * LEFT)
-#define TOP       6
-
-static void line_sel(osd_surface_t *s, int row, bool sel)
+static int find_item(const item *it, int n, int kind, int unit)
 {
-    if (sel) osd_fill(s, row, LEFT + 1, 1, WIDTH - 2, SEL);
+    for (int i = 0; i < n; i++) if (it[i].kind == kind && (kind != IT_UNIT || it[i].unit == unit)) return i;
+    return -1;
 }
 
-static void put(osd_surface_t *s, int row, int col, const char *t, uint8_t attr, bool sel)
+static void draw_units(const mt_menu *m, osd_surface_t *s, const item *it, int n, bool main_page)
 {
-    osd_puts(s, row, col, t, sel ? SEL : attr, LEFT + WIDTH - 2 - col);
+    char buf[96];
+    if (!m->disks) {
+        osd_panel_box(s, R0 + 5, LC, 4, LW, OSD_FLOP_L, "Disquettes");
+        osd_puts(s, R0 + 6, LC + 3, "TANDOS : variante Colour VDU", OSD_PANEL_DIM, -1);
+        osd_puts(s, R0 + 7, LC + 3, "(TANBUG V3B, make firmware-vdu)", OSD_PANEL_DIM, -1);
+        return;
+    }
+    osd_panel_box(s, R0 + 5, LC, 11, LW, OSD_FLOP_L, "Disquettes TANDOS");
+    for (int u = 0; u < TD_UNITS; u++) {
+        int row = R0 + 6 + u;
+        bool sel = main_page && m->cursor == find_item(it, n, IT_UNIT, u);
+        const dk_unit *du = &m->disks->unit[u];
+        osd_panel_item_bar(s, row, LC + 1, LW - 2, sel);
+        snprintf(buf, sizeof buf, "%d:", u);
+        osd_puts(s, row, LC + 3, buf, osd_panel_acc(sel), -1);
+        if (!du->path[0]) { osd_puts(s, row, LC + 7, "— vide —", osd_panel_dim(sel), -1); continue; }
+        osd_puts(s, row, LC + 7, dk_name(m->disks, u), osd_panel_base(sel), 24);
+        bool ro = du->ro || du->forced_ro;
+        if (du->pending) {
+            osd_puts(s, row, LC + 33, "en attente", osd_panel_acc(sel), -1);
+        } else if (dk_failed(m->disks, u)) {
+            osd_putc(s, row, LC + 33, OSD_CROSS, osd_panel_err(sel));
+            osd_puts(s, row, LC + 35, "erreur", osd_panel_dim(sel), -1);
+        } else {
+            osd_putc(s, row, LC + 33, ro ? OSD_LOCK : OSD_DOT, ro ? osd_panel_err(sel) : osd_panel_ok(sel));
+            osd_puts(s, row, LC + 35, ro ? "protégée" : "écriture", osd_panel_dim(sel), -1);
+        }
+    }
+    osd_puts(s, R0 + 14, LC + 3, "unité = lecteur × 2 + face ; L, G : options", OSD_PANEL_DIM, LW - 4);
 }
 
-static void size_text(char *out, int n, uint32_t size)
-{
-    snprintf(out, (size_t)n, "%u Ko", (unsigned)((size + 1023) / 1024));
-}
-
-static void draw_main(const mt_menu *m, osd_surface_t *s)
+static void draw_main(const mt_menu *m, osd_surface_t *s, bool main_page)
 {
     item it[16];
-    int n = main_items(m, it), row = TOP;
-    char buf[128];
-    if (m->disks) {
-        osd_puts(s, row++, LEFT + 2, "Disquettes TANDOS (unité = lecteur × 2 + face)", HEAD, -1);
-        row++;
-    }
-    for (int i = 0; i < n; i++) {
-        bool sel = i == m->cursor;
-        if (it[i].kind == IT_UNIT) {
-            int u = it[i].unit;
-            const dk_unit *du = &m->disks->unit[u];
-            line_sel(s, row, sel);
-            snprintf(buf, sizeof buf, "%d:", u);
-            put(s, row, LEFT + 2, buf, TITLE, sel);
-            osd_putc(s, row, LEFT + 5, OSD_FLOP_L, sel ? SEL : FRAME);
-            osd_putc(s, row, LEFT + 6, OSD_FLOP_R, sel ? SEL : FRAME);
-            snprintf(buf, sizeof buf, "lecteur %d face %d", u >> 1, u & 1);
-            put(s, row, LEFT + 8, buf, DIM, sel);
-            if (!du->path[0]) put(s, row, LEFT + 27, "(vide)", DIM, sel);
-            else {
-                put(s, row, LEFT + 27, dk_name(m->disks, u), BG, sel);
-                int c = LEFT + 62;
-                if (!strncmp(du->path, NEO_NET_PREFIX, sizeof NEO_NET_PREFIX - 1)) { put(s, row, c, "réseau", DIM, sel); }
-                else put(s, row, c, "clé USB", DIM, sel);
-                c += 9;
-                if (du->pending) { put(s, row, c, "en attente", WARN, sel); c += 11; }
-                else if (dk_failed(m->disks, u)) { put(s, row, c, "erreur d'accès", ERR, sel); c += 15; }
-                if (du->ro || du->forced_ro) {
-                    osd_putc(s, row, c, OSD_LOCK, sel ? SEL : WARN);
-                    put(s, row, c + 2, du->forced_ro ? "lecture seule (fichier)" : "lecture seule", WARN, sel);
-                    c += du->forced_ro ? 26 : 16;
-                }
-                if (du->spt) { snprintf(buf, sizeof buf, "%d secteurs", du->spt); put(s, row, c, buf, DIM, sel); }
-            }
-            row++;
-            if (u == TD_UNITS - 1) row++;
-            continue;
-        }
-        if (it[i].kind == IT_TAPE_PLAY || it[i].kind == IT_TAPE_REC) {
-            bool play = it[i].kind == IT_TAPE_PLAY;
-            if (play) { osd_puts(s, row++, LEFT + 2, "Cassette (TANEX : XBUG D, F ; BASIC SAVE, LOAD)", HEAD, -1); }
-            line_sel(s, row, sel);
-            osd_putc(s, row, LEFT + 5, OSD_TAPE_L, sel ? SEL : FRAME);
-            osd_putc(s, row, LEFT + 6, OSD_TAPE_R, sel ? SEL : FRAME);
-            put(s, row, LEFT + 8, play ? "lecture" : "enregistrement", DIM, sel);
-            const char *name = play ? m->tape_name : m->rec_name;
-            if (!name || !name[0]) put(s, row, LEFT + 27, play ? "(aucune bande)" : "(arrêté : Entrée pour enregistrer)", DIM, sel);
-            else {
-                put(s, row, LEFT + 27, short_name(name), BG, sel);
-                if (play) {
-                    snprintf(buf, sizeof buf, "%s %u:%02u", m->tape_playing ? "défile" : "fin", (unsigned)(m->tape_seconds / 60),
-                             (unsigned)(m->tape_seconds % 60));
-                    put(s, row, LEFT + 62, buf, m->tape_playing ? OK : DIM, sel);
-                } else put(s, row, LEFT + 62, "en cours (Entrée : arrêter)", ERR, sel);
-            }
-            row++;
-            if (!play) row++;
-            continue;
-        }
-        if (it[i].kind == IT_KEYBOARD) {
-            line_sel(s, row, sel);
-            osd_putc(s, row, LEFT + 2, OSD_TRI_R, sel ? SEL : FRAME);
-            put(s, row, LEFT + 4, "Clavier :", BG, sel);
-            put(s, row, LEFT + 14, m->azerty ? "AZERTY (français)" : "QWERTY (US)", TITLE, sel);
-            put(s, row, LEFT + 34, "Entrée : changer", DIM, sel);
-            row++;
-            continue;
-        }
-        if (it[i].kind == IT_GAME_FILES) {
-            line_sel(s, row, sel);
-            osd_putc(s, row, LEFT + 2, OSD_TRI_R, sel ? SEL : FRAME);
-            put(s, row, LEFT + 4, "Jeux de la clé USB et du réseau (.m65, .dmp)", BG, sel);
-            row++;
-            continue;
-        }
-        static const char *const labels[] = { "", "Jeux intégrés", "Relire la clé USB et le réseau",
-                                              "Réinitialiser le Microtan (F12)", "Reprendre (Échap)" };
-        line_sel(s, row, sel);
-        osd_putc(s, row, LEFT + 2, OSD_TRI_R, sel ? SEL : FRAME);
-        put(s, row, LEFT + 4, labels[it[i].kind], BG, sel);
-        if (it[i].kind == IT_GAMES) {
+    int n = main_items(m, it);
+    char buf[96];
+    draw_units(m, s, it, n, main_page);
+
+    /* Jeux */
+    int jr = R0 + 17;
+    osd_panel_box(s, jr, LC, 4, LW, OSD_CART_L, "Jeux");
+    int gi = find_item(it, n, IT_GAMES, 0), fi = find_item(it, n, IT_GAME_FILES, 0);
+    {
+        bool sel = main_page && gi >= 0 && m->cursor == gi;
+        osd_panel_item_bar(s, jr + 1, LC + 1, LW - 2, sel);
+        if (gi >= 0) {
+            osd_puts(s, jr + 1, LC + 3, "Jeux intégrés", osd_panel_base(sel), -1);
             snprintf(buf, sizeof buf, "(%d)", m->ngames);
-            put(s, row, LEFT + 4 + osd_strlen(labels[IT_GAMES]) + 1, buf, DIM, sel);
-        }
-        row++;
+            osd_puts(s, jr + 1, LC + 17, buf, osd_panel_dim(sel), -1);
+        } else osd_puts(s, jr + 1, LC + 3, "aucun jeu intégré", OSD_PANEL_DIM, -1);
+        sel = main_page && m->cursor == fi;
+        osd_panel_item_bar(s, jr + 2, LC + 1, LW - 2, sel);
+        osd_puts(s, jr + 2, LC + 3, "Jeux de la clé et du réseau", osd_panel_base(sel), -1);
+        osd_puts(s, jr + 2, LC + 31, ".m65 .dmp", osd_panel_dim(sel), -1);
     }
+
+    /* Cassette */
+    if (m->tape) {
+        osd_panel_box(s, R0 + 5, RC, 5, RW, OSD_TAPE_L, "Cassette");
+        for (int k = 0; k < 2; k++) {
+            int idx = find_item(it, n, k ? IT_TAPE_REC : IT_TAPE_PLAY, 0), row = R0 + 6 + k;
+            bool sel = main_page && m->cursor == idx;
+            osd_panel_item_bar(s, row, RC + 1, RW - 2, sel);
+            osd_putc(s, row, RC + 3, k ? OSD_DOT : OSD_TRI_R, osd_panel_acc(sel));
+            const char *name = k ? m->rec_name : m->tape_name;
+            if (!name || !name[0]) {
+                osd_puts(s, row, RC + 5, k ? "— enregistrer : Entrée —" : "— pas de bande —", osd_panel_dim(sel), -1);
+                continue;
+            }
+            osd_puts(s, row, RC + 5, short_name(name), osd_panel_base(sel), 22);
+            if (k) osd_puts(s, row, RC + 30, "enregistre", osd_panel_err(sel), -1);
+            else {
+                snprintf(buf, sizeof buf, "%s %u:%02u", m->tape_playing ? "défile" : "fin", (unsigned)(m->tape_seconds / 60),
+                         (unsigned)(m->tape_seconds % 60));
+                osd_puts(s, row, RC + 30, buf, osd_panel_dim(sel), -1);
+            }
+        }
+        osd_puts(s, R0 + 8, RC + 3, "XBUG D, F ; .wav défile, .tap en RAM", OSD_PANEL_DIM, RW - 4);
+    } else {
+        osd_panel_box(s, R0 + 5, RC, 3, RW, OSD_TAPE_L, "Cassette");
+        osd_puts(s, R0 + 6, RC + 3, "sans TANEX : pas de cassette", OSD_PANEL_DIM, -1);
+    }
+
+    /* Clé USB et réseau */
+    osd_panel_box(s, R0 + 11, RC, 4, RW, OSD_USB_L, "Clé USB et réseau");
+    osd_puts(s, R0 + 12, RC + 3, m->usb ? "Clé montée" : "Aucune clé", OSD_PANEL, -1);
+    osd_putc(s, R0 + 13, RC + 3, m->net ? OSD_CHECK : OSD_CROSS, m->net ? OSD_PANEL_OK : OSD_PANEL_DIM);
+    if (m->net) snprintf(buf, sizeof buf, "réseau : net: sur %s", m->net_label ? m->net_label : "TNFS");
+    else if (m->net_label && *m->net_label) snprintf(buf, sizeof buf, "réseau : absent (%s)", m->net_label);
+    else snprintf(buf, sizeof buf, "réseau : absent");
+    osd_puts(s, R0 + 13, RC + 5, buf, OSD_PANEL_DIM, RW - 6);
+
+    /* Clavier */
+    int ki = find_item(it, n, IT_KEYBOARD, 0);
+    if (ki >= 0) {
+        osd_panel_box(s, R0 + 16, RC, 3, RW, 0, "Clavier");
+        bool sel = main_page && m->cursor == ki;
+        osd_panel_item_bar(s, R0 + 17, RC + 1, RW - 2, sel);
+        osd_puts(s, R0 + 17, RC + 3, "Clavier :", osd_panel_base(sel), -1);
+        osd_puts(s, R0 + 17, RC + 13, m->azerty ? "AZERTY (français)" : "QWERTY (US)", osd_panel_acc(sel), -1);
+    }
+
+    /* Actions (positions de l'Oric) */
+    static const char *const labels[3] = { "Relire la clé et le réseau", "Réinitialiser (F12)", "Reprendre" };
+    static const int kinds[3] = { IT_RESCAN, IT_RESET, IT_RESUME }, cols[3] = { 2, 34, 70 }, widths[3] = { 30, 34, 28 };
+    for (int i = 0; i < 3; i++)
+        osd_panel_button(s, R0 + 24, C0 + cols[i], widths[i], labels[i], main_page && m->cursor == find_item(it, n, kinds[i], 0));
 }
 
 static void draw_browse(const mt_menu *m, osd_surface_t *s)
 {
     char buf[128];
+    uint8_t icon = m->target == MM_TARGET_TAPE ? OSD_TAPE_L : m->target == MM_TARGET_GAMES ? OSD_CART_L : OSD_FLOP_L;
     if (m->target == MM_TARGET_TAPE) snprintf(buf, sizeof buf, "Cassette — choisir une bande (.wav) ou un .tap (chargé aussitôt en RAM)");
     else if (m->target == MM_TARGET_GAMES) snprintf(buf, sizeof buf, "Jeux — choisir un instantané (.m65, .dmp) : le Microtan redémarre dessus");
-    else snprintf(buf, sizeof buf, "Unité %d: (lecteur %d face %d) — choisir une image", m->target, m->target >> 1,
-                  m->target & 1);
-    osd_puts(s, TOP, LEFT + 2, buf, HEAD, -1);
-    for (int k = 0; k < MM_VISIBLE; k++) {
-        int i = m->scroll + k, row = TOP + 2 + k;
-        if (i > m->nfiles) break;
-        bool sel = i == m->cursor;
-        line_sel(s, row, sel);
+    else snprintf(buf, sizeof buf, "Unité %d: (lecteur %d face %d) — choisir une image", m->target, m->target >> 1, m->target & 1);
+    osd_panel_popup(s, POP_TOP, POP_LEFT, MM_VISIBLE + 4, POP_W, icon, buf);
+    int n = m->nfiles + 1;
+    for (int k = 0; k < MM_VISIBLE && m->scroll + k < n; k++) {
+        int i = m->scroll + k, row = POP_TOP + 2 + k;
+        uint8_t base, dim;
+        osd_panel_popup_row(s, row, POP_LEFT, POP_W, i == m->cursor, &base, &dim);
         if (i == 0) {
-            put(s, row, LEFT + 4, m->target == MM_TARGET_TAPE ? "(aucune : retirer la bande)"
-                                : m->target == MM_TARGET_GAMES ? "(retour)" : "(aucune : éjecter)", DIM, sel);
+            osd_puts(s, row, POP_LEFT + 4, m->target == MM_TARGET_TAPE ? "(aucune : retirer la bande)"
+                                     : m->target == MM_TARGET_GAMES ? "(retour)" : "(aucune : éjecter)", dim, -1);
             continue;
         }
         const mm_file *f = &m->files[i - 1];
         bool net = !strncmp(f->name, NEO_NET_PREFIX, sizeof NEO_NET_PREFIX - 1);
-        osd_putc(s, row, LEFT + 2, net ? OSD_DOT : OSD_USB_L, sel ? SEL : FRAME);
-        if (!net) osd_putc(s, row, LEFT + 3, OSD_USB_R, sel ? SEL : FRAME);
-        put(s, row, LEFT + 5, short_name(f->name), BG, sel);
-        size_text(buf, sizeof buf, f->size);
-        put(s, row, LEFT + 70, buf, DIM, sel);
-        put(s, row, LEFT + 82, net ? "réseau" : "clé USB", DIM, sel);
+        osd_putc(s, row, POP_LEFT + 4, net ? OSD_DOT : OSD_USB_L, dim);
+        if (!net) osd_putc(s, row, POP_LEFT + 5, OSD_USB_R, dim);
+        osd_puts(s, row, POP_LEFT + 7, short_name(f->name), base, 56);
+        osd_panel_size(buf, sizeof buf, f->size);
+        osd_puts(s, row, POP_LEFT + 66, buf, dim, -1);
+        osd_puts(s, row, POP_LEFT + 77, net ? "réseau" : "clé USB", dim, -1);
     }
-    if (m->nfiles > MM_VISIBLE) {
-        snprintf(buf, sizeof buf, "%d-%d / %d", m->scroll + 1,
-                 m->scroll + MM_VISIBLE < m->nfiles + 1 ? m->scroll + MM_VISIBLE : m->nfiles + 1, m->nfiles + 1);
-        osd_puts(s, TOP + 3 + MM_VISIBLE, LEFT + 4, buf, DIM, -1);
+    if (m->nfiles == 0)
+        osd_puts(s, POP_TOP + 4, POP_LEFT + 4, m->usb || m->net ? "Aucun fichier de ce type à la racine" : "Ni clé USB ni réseau",
+                 OSD_PANEL_POPUP_ERR, -1);
+    osd_panel_scrollbar(s, POP_TOP + 2, POP_LEFT + POP_W - 2, MM_VISIBLE, m->scroll, n);
+    if (n > MM_VISIBLE) {
+        snprintf(buf, sizeof buf, " %d-%d / %d ", m->scroll + 1, m->scroll + MM_VISIBLE < n ? m->scroll + MM_VISIBLE : n, n);
+        osd_puts(s, POP_TOP + MM_VISIBLE + 3, POP_LEFT + POP_W - 4 - osd_strlen(buf), buf, OSD_PANEL_POPUP_ACC, -1);
     }
 }
 
 static void draw_games(const mt_menu *m, osd_surface_t *s)
 {
-    osd_puts(s, TOP, LEFT + 2, "Jeux intégrés (le Microtan redémarre sur le jeu)", HEAD, -1);
+    osd_panel_popup(s, POP_TOP, POP_LEFT, MM_VISIBLE + 4, POP_W, OSD_CART_L, "Jeux intégrés (le Microtan redémarre sur le jeu)");
     for (int k = 0; k < MM_VISIBLE && m->scroll + k < m->ngames; k++) {
-        int i = m->scroll + k, row = TOP + 2 + k;
-        bool sel = i == m->cursor;
+        int i = m->scroll + k, row = POP_TOP + 2 + k;
+        uint8_t base, dim;
         char buf[8];
-        line_sel(s, row, sel);
+        osd_panel_popup_row(s, row, POP_LEFT, POP_W, i == m->cursor, &base, &dim);
         snprintf(buf, sizeof buf, "%c", 'A' + i);
-        put(s, row, LEFT + 2, buf, TITLE, sel);
-        put(s, row, LEFT + 5, m->games[i], BG, sel);
+        osd_puts(s, row, POP_LEFT + 4, buf, i == m->cursor ? dim : OSD_PANEL_POPUP_ACC, -1);
+        osd_puts(s, row, POP_LEFT + 7, m->games[i], base, -1);
     }
+    osd_panel_scrollbar(s, POP_TOP + 2, POP_LEFT + POP_W - 2, MM_VISIBLE, m->scroll, m->ngames);
 }
 
 void mm_draw(const mt_menu *m, osd_surface_t *s)
 {
-    osd_clear(s, BG);
-    osd_puts_big(s, 1, LEFT, m->title ? m->title : "MICROTAN 65", TITLE);
-    osd_puts(s, 2, OSD_COLS - LEFT - 14, "Neo6502 · F1", DIM, -1);
-    osd_frame(s, 4, LEFT, OSD_ROWS - 8, WIDTH, FRAME, NULL, FRAME);
+    osd_clear(s, OSD_PANEL_BG);
+    osd_panel_header(s, R0, C0 + 3, m->title ? m->title : "MICROTAN 65", C0 + 30, "panneau de contrôle",
+                     C0 + 97, "Neo6502");
+    bool main_page = m->page == MM_PAGE_MAIN;
+    draw_main(m, s, main_page);
+    if (m->message[0]) osd_panel_message(s, R0 + 26, C0 + 3, m->error, m->message, 93);
+
+    static const char *const help_main[4][2] = { { " Flèches ", "choisir" }, { " Entrée ", "ouvrir, valider" },
+                                                 { " Suppr ", "éjecter" }, { " Échap ", "reprendre" } };
+    static const char *const help_list[4][2] = { { " Flèches ", "choisir" }, { " Entrée ", "valider" },
+                                                 { " Lettre ", "aller à" }, { " Échap ", "retour" } };
+    osd_panel_footer(s, R0 + 28, C0 + 2, main_page ? help_main : help_list, 4, C0 + 86, "F1 : ce menu");
+
     if (m->page == MM_PAGE_BROWSE) draw_browse(m, s);
     else if (m->page == MM_PAGE_GAMES) draw_games(m, s);
-    else draw_main(m, s);
-
-    char buf[128];
-    int row = OSD_ROWS - 3;
-    osd_putc(s, row, LEFT + 2, OSD_USB_L, FRAME);
-    osd_putc(s, row, LEFT + 3, OSD_USB_R, FRAME);
-    osd_puts(s, row, LEFT + 5, m->usb ? "clé USB présente" : "pas de clé USB", m->usb ? OK : DIM, -1);
-    if (m->net) snprintf(buf, sizeof buf, "réseau : net: sur %s", m->net_label ? m->net_label : "TNFS");
-    else snprintf(buf, sizeof buf, "réseau : absent%s%s", m->net_label && *m->net_label ? " (" : "",
-                  m->net_label && *m->net_label ? m->net_label : "");
-    if (!m->net && m->net_label && *m->net_label) strncat(buf, ")", sizeof buf - strlen(buf) - 1);
-    osd_puts(s, row, LEFT + 30, buf, m->net ? OK : DIM, -1);
-    if (m->message[0]) osd_puts(s, OSD_ROWS - 6, LEFT + 2, m->message, m->error ? ERR : OK, WIDTH - 4);
-    const char *help = m->page == MM_PAGE_BROWSE ? "Haut, Bas : choisir · lettre : aller à · Entrée : insérer · Échap : retour"
-                     : m->page == MM_PAGE_GAMES  ? "Haut, Bas : choisir · Entrée ou lettre : lancer · Échap : retour"
-                     : m->disks ? "Haut, Bas : choisir · Entrée : image · Suppr : éjecter · L : lecture seule · G : géométrie · Échap : reprendre"
-                                : "Haut, Bas : choisir · Entrée : valider · Échap : reprendre";
-    osd_puts(s, OSD_ROWS - 2, LEFT, help, DIM, WIDTH);
 }
 
 void mm_surface_text(const osd_surface_t *s, char *out)

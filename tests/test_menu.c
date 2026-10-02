@@ -129,8 +129,8 @@ static void test_menu_main(void)
     dk_insert(&dk, 0, "MAITRE.IMG", true, 0);
     const char *t = draw();
     CHECK(strstr(t, "Disquettes TANDOS") != NULL);
-    CHECK(strstr(t, "0:") && strstr(t, "lecteur 0 face 0") && strstr(t, "MAITRE.IMG") && strstr(t, "lecture seule"));
-    CHECK(strstr(t, "7:") && strstr(t, "lecteur 3 face 1") && strstr(t, "(vide)"));
+    CHECK(strstr(t, "0:") && strstr(t, "MAITRE.IMG") && strstr(t, "prot") && strstr(t, "2 + face"));
+    CHECK(strstr(t, "7:") && strstr(t, " vide "));
     CHECK(strstr(t, "Jeux int") && strstr(t, "(2)") && strstr(t, "Reprendre"));
     CHECK(strstr(t, "pas de cl") || strstr(t, "cle USB pr") || strstr(t, "USB"));
     CHECK(mm_key(&mm, MM_KEY_ESC).type == MM_ACT_RESUME);
@@ -187,7 +187,10 @@ static void test_menu_browse(void)
     CHECK(mm.cursor == 1);                                       /* sur l'image en place */
     const char *t = draw();
     CHECK(strstr(t, "(aucune : ") && strstr(t, "zorro.img") && strstr(t, "JEUX.IMG") && strstr(t, "200 Ko"));
+    mm.page = MM_PAGE_MAIN;                                      /* état du réseau : page principale */
+    t = draw();
     CHECK(strstr(t, "seau : net: sur 192.168.1.10"));
+    mm.page = MM_PAGE_BROWSE;
     mm_key(&mm, 'z');
     CHECK(mm.cursor == 3);
     mm_key(&mm, 'J');
@@ -207,8 +210,10 @@ static void test_menu_browse(void)
     setup(false);                                                /* réseau absent */
     mm_key(&mm, MM_KEY_ENTER);
     CHECK(mm.nfiles == 3 && !mm.net);
+    mm.page = MM_PAGE_MAIN;
     t = draw();
     CHECK(strstr(t, "seau : absent (192.168.1.10)") != NULL);
+    mm.page = MM_PAGE_BROWSE;
     neo_storage_set(NEO_VOL_USB, "Clé USB", NULL, NULL);
     neo_storage_set(NEO_VOL_NET, "Réseau", NULL, NULL);
     mm_key(&mm, MM_KEY_ESC);
@@ -229,7 +234,7 @@ static void test_menu_tape(void)
     mm.rec_name = "";
     mm_open(&mm);
     const char *t = draw();
-    CHECK(strstr(t, "Cassette (TANEX") && strstr(t, "(aucune bande)") && strstr(t, "(arr"));
+    CHECK(strstr(t, "Cassette") && strstr(t, "pas de bande") && strstr(t, "enregistrer : Entr"));
     mm_key(&mm, '7');
     mm_key(&mm, MM_KEY_DOWN);                                    /* entrée « lecture » */
     CHECK(mm_key(&mm, MM_KEY_DEL).type == MM_ACT_TAPE_EJECT);
@@ -251,7 +256,7 @@ static void test_menu_tape(void)
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_TAPE_RECORD);
     mm.rec_name = "K7_001.WAV";
     t = draw();
-    CHECK(strstr(t, "K7_001.WAV") && strstr(t, "en cours"));
+    CHECK(strstr(t, "K7_001.WAV") && strstr(t, "enregistre "));
     mm_key(&mm, MM_KEY_UP);
     mm_key(&mm, MM_KEY_ENTER);
     CHECK(mm.cursor == 2);                                       /* sur la bande en place */

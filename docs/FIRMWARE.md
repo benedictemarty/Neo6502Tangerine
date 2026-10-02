@@ -82,7 +82,9 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   `clavier=azerty` dans `MICROTAN.CFG`. AZERTY : rangée des chiffres comme sur le clavier (chiffres avec
   Maj), é è ç à (absents de l'ASCII du Microtan) donnent 2 7 9 0, AltGr donne ~ # { [ | ` \ ^ @ ] }.
 - **F1** : **menu à l'écran** (OSD du socle, `src/mt_menu.c` + `pico/ui.c`, 120 × 34 cellules de 8 × 8 en
-  960 × 544, rendu par le cœur 1 à la place de l'image, police en RAM). Le Microtan **continue de tourner**
+  960 × 544, rendu par le cœur 1 à la place de l'image, police en RAM). Présentation commune avec le
+  panneau de contrôle de l'Oric : brique `osd_panel.h` du socle (depuis v0.26.0, `socle-2026-10-01-23` ;
+  toute modification passe par un diff validé par reload), même géométrie (zone 100 × 30 centrée). Le Microtan **continue de tourner**
   derrière le menu (l'horloge du 65C02 n'est pas arrêtée : la co-simulation a besoin de cycles de bus) ; le
   clavier va au menu. Entrées : unités TANDOS 0: à 7: (variante Colour VDU), jeux intégrés (lettres A à N ou
   Entrée : RAM chargée, amorce en `$BF00` — vecteur de reset détourné, `snapshot.h` —, reset du 65C02), relire

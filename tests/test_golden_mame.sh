@@ -94,8 +94,12 @@ if [ -f "$T" ]; then
                     --cycles "$(cat "$TMP/$name.early.mame.cycles" 2>/dev/null || echo 0)" --dump-ram "$TMP/$name.early.host"
                 if [ -s "$TMP/$name.early.mame" ] && cmp -s "$TMP/$name.early.mame" <(head -c 8192 "$TMP/$name.early.host"); then
                     echo "PASS  jeu $name : RAM identique à MAME à 0,9 s ($(cat "$TMP/$name.early.mame.cycles") cycles, avant l'artefact de 1 s)"; pass=$((pass+1))
+                elif [ ! -s "$TMP/$name.early.mame" ]; then
+                    echo "FAIL  jeu $name : MAME n'a rien produit à 0,9 s"; fail=$((fail+1))
                 else
-                    echo "FAIL  jeu $name : RAM différente de MAME dès 0,9 s"; fail=$((fail+1))
+                    echo "FAIL  jeu $name : RAM différente de MAME dès 0,9 s ($(cat "$TMP/$name.early.mame.cycles" 2>/dev/null) cycles, $(cmp -l "$TMP/$name.early.mame" <(head -c 8192 "$TMP/$name.early.host") | wc -l) octets)"
+                    cmp -l "$TMP/$name.early.mame" <(head -c 8192 "$TMP/$name.early.host") | head -3
+                    fail=$((fail+1))
                 fi
             fi
             echo "CONNU jeu $name : $(cmp -l "$TMP/$name.mame" <(head -c 8192 "$TMP/$name.host") | wc -l) octets différents (écart documenté)"
