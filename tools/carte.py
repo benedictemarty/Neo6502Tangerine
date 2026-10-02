@@ -19,7 +19,7 @@ import subprocess
 import sys
 import tempfile
 OCD = os.path.expanduser("~/.local/openocd-dev/bin/openocd")
-ELF = "build/pico/microtan.elf"
+ELF = os.environ.get("MT_ELF", "build/pico/microtan.elf")   # MT_ELF=build/pico-vdu/microtan.elf : variante Colour VDU
 
 def syms():
     out = subprocess.run(["arm-none-eabi-nm", ELF], capture_output=True, text=True).stdout

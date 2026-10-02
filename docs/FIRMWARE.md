@@ -98,7 +98,8 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   modifiés réécrits) ; pendant un accès, le 65C02 attend (cœur statique). Clé retirée : ses unités passent en
   attente et reviennent quand elle est rebranchée.
 - **Cassette** (avec TANEX) : dans le menu, « lecture » : Entrée choisit une bande `.wav` (PCM 8/16 bits) de la
-  clé ou du réseau, qui défile aussitôt (comme MAME : moteurs non suivis) ; Suppr la retire.
+  clé ou du réseau, qui défile aussitôt (comme MAME : moteurs non suivis) ; Suppr la retire. Un `.tap`
+  (cassette rapide) est chargé aussitôt en RAM, sans lancement.
   « enregistrement » : Entrée crée `K7_001.WAV`… (16 bits, 22 050 Hz) sur la clé et enregistre la sortie PB7
   jusqu'à une nouvelle pression. Lectures et écritures en flux (`src/wavfile.c`, tampon d'écriture de 4 Ko).
 - **`MICROTAN.CFG`** (racine de la clé, lu au montage, réécrit à chaque changement d'unité) :

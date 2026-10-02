@@ -12,3 +12,4 @@ changelog.md
 roadmap.md
 /build/
 /pico/lib/
+__pycache__/

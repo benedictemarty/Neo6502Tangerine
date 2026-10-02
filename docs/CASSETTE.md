@@ -6,7 +6,10 @@ entrée = CB2 de la même VIA, échantillonnée à 20 kHz avec un seuil de ±0,0
 Firmware (v0.18.0) : menu F1, entrées « lecture » (bande `.wav` de la clé ou du réseau) et « enregistrement »
 (`K7_NNN.WAV` sur la clé, 22 050 Hz) ; non essayé sur la carte.
 Vérifié sur PC : `D400,40F,TEST` écrit un fichier (tonalités de 314 et 626 cycles), `F,TEST` le relit à
-l'identique, en CUTS et en vitesse rapide (`F`). **Pas de comparaison avec MAME** : MAME tourne ici sans
+l'identique, en vitesse rapide et (depuis v0.24.0) en CUTS après la commande `C`. **Correction (v0.24.0)** :
+jusqu'à v0.23.0, les deux essais annoncés « CUTS et rapide » étaient tous deux en vitesse rapide (octet
+`$50` d'XBUG à 0 : la RAM de l'émulateur est à zéro au démarrage) ; l'aller-retour CUTS n'avait pas été
+vérifié. Cassette rapide : `.TAP` (`--tap`, menu F1) et `tools/wav2tap.py` (voir plus bas). **Pas de comparaison avec MAME** : MAME tourne ici sans
 clavier (`ascii_v1.bin` absent), on ne peut pas y taper les commandes d'XBUG.
 
 État au 2026-09-30 (avant l'émulation). **MAME l'émule**
@@ -86,8 +89,14 @@ Notre XBUG n'a pas l'empreinte de `xbug.g2` de MAME (CRC `9fd233ee` contre `4a87
 « Direct dumps of Microtan tapes » : nom (8 octets), adresse de fin puis de début (2 octets chacune,
 poids fort d'abord), données. C'est le **contenu logique** d'un fichier XBUG (nom de 8 caractères, bornes
 de la commande `D`) : utilisable pour une cassette « rapide » (chargement direct, comme la cassette rapide
-de Neo6502TeleStrat), **pas** pour reproduire le signal audio. Aucun `.TAP` trouvé à ce jour (les jeux
-sont en `.m65`).
+de Neo6502TeleStrat), **pas** pour reproduire le signal audio. Aucun `.TAP` d'origine trouvé à ce jour
+(les jeux sont en `.m65`).
+
+Depuis v0.24.0 : `src/tapfile.c` charge un `.TAP` directement en RAM (`mt_host --tap F`, menu F1 >
+cassette > lecture : un `.tap` est chargé aussitôt, sans lancement, comme chez Geoff) ; les données vont
+de début à fin incluses (fichier = 12 + fin − début + 1 octets). `tools/wav2tap.py ENTREE.wav SORTIE.tap`
+décode un enregistrement d'XBUG (CUTS ou rapide, détection automatique, parité et somme de contrôle
+vérifiées) en `.TAP` : vérifié sur des enregistrements de `mt_host` dans les deux vitesses.
 
 ## Format décodé (désassemblage d'XBUG, `microtan_original.rom`, 2026-09-30)
 
@@ -124,7 +133,9 @@ En réception : attente de la première période basse (départ), C = 1 au retou
 C'est exactement l'ordre du format `.TAP` de l'émulateur de Geoff (nom 8, fin, début, données), sans la
 somme de contrôle. Lecture (`E`, `F`) : `$F722` attend l'amorce, lit et affiche le nom (erreur `F`),
 les adresses, puis `$F771` lit/compare chaque octet (erreurs `P`, `M`) et la somme (erreur `C`).
-Commandes de vitesse : `C` → `$50` = `$43` (CUTS), `F` → `$50` = 0 (rapide) ; `$50` vaut CUTS au démarrage.
+Commandes de vitesse : `C` → `$50` = `$43` (CUTS, vérifié dans l'émulateur), `F` → `$50` = 0 (rapide, d'après
+le manuel). Le manuel donne CUTS à la mise sous tension ; dans l'émulateur, la RAM est à zéro au démarrage,
+donc `$50` = 0 (rapide) tant que `C` n'est pas tapé.
 
 ### Question ouverte : l'horloge
 

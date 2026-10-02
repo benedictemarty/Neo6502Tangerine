@@ -19,6 +19,7 @@
 #include "wavfile.h"
 #include "hid_keys.h"
 #include "snapshot.h"
+#include "tapfile.h"
 
 /* Socle : clé USB (msc_app.c, neo_storage_fatfs.c) et modem (neo_cdc_serial.c) */
 extern bool msc_inquiry_complete;
@@ -300,12 +301,25 @@ static void action(mm_action a)
         snprintf(msg, sizeof msg, "%d image(s) trouvée(s)", mm_scan(&menu));
         mm_message(&menu, false, msg);
         break;
-    case MM_ACT_TAPE_INSERT:
-        if (tape_insert(menu.files[a.file].name)) {
+    case MM_ACT_TAPE_INSERT: {
+        const char *name = menu.files[a.file].name;
+        size_t len = strlen(name);
+        if (len > 4 && (name[len - 3] | 0x20) == 't' && (name[len - 2] | 0x20) == 'a' && (name[len - 1] | 0x20) == 'p') {
+            neo_file_t f;                               /* .TAP : chargé aussitôt en RAM, sans lancement */
+            tap_info ti;
+            bool ok = neo_file_open_path(&f, name, NEO_READ) && tap_load_stream(machine, neo_file_read_cb, &f, f.size, &ti);
+            neo_file_close(&f);
+            if (ok) snprintf(msg, sizeof msg, "« %s » chargé en %04X-%04X", ti.name, ti.start, ti.end);
+            else snprintf(msg, sizeof msg, "%s : .TAP illisible ou incohérent", name);
+            mm_message(&menu, !ok, msg);
+            break;
+        }
+        if (tape_insert(name)) {
             snprintf(msg, sizeof msg, "Bande %s : lecture", menu.files[a.file].name);
             mm_message(&menu, false, msg);
         } else mm_message(&menu, true, "Bande illisible (WAV PCM 8 ou 16 bits attendu)");
         break;
+    }
     case MM_ACT_TAPE_EJECT:
         tape_eject();
         mm_message(&menu, false, "Bande retirée");

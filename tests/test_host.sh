@@ -79,11 +79,13 @@ sys.exit(0 if any(p==bytes([255,255,255]) for p in row) else 1)\""
         check "M65 long chargé avec TANRAM : PC \$FE03 (attente clavier de TANBUG)" bash -c "head -1 '$TMP/bl.tr' | grep -q '^FE03 A=00 X=0D Y=09 S=FC'"
         check "M65 long : RAM jusqu'à \$AFFF identique au fichier (au premier cycle)" cmp -s <(head -c 45056 "$TMP/bl.bin") <(tail -c +5 "$BLIBBLE" | head -c 45056)
     fi
-    # Cassette (XBUG de TANEX) : D écrit un fichier sur PB7, F le relit par CB2.
+    # Cassette (XBUG de TANEX) : D écrit un fichier sur PB7, F le relit par CB2. Vitesse : octet $50 d'XBUG
+    # (0 = rapide, $43 = CUTS après la commande C) ; la RAM étant à zéro au démarrage, la vitesse est rapide.
     "$HOST" --tanex "$TANEX" --cycles 22000000 --type-at '1500000:M400\n12\n' --type-at '1700000:M401\n34\n' \
         --type-at '1900000:M405\nA5\n' --type-at '2100000:M40F\nEE\n' --type-at '3000000:D400,40F,TEST\n' \
         --tape-out "$TMP/k7.wav" --dump-ram "$TMP/k7a.bin" --screen-text "$TMP/k7a.txt"
     check "cassette : D écrit TEST (fichier absolu .A) puis rend l'invite" bash -c "grep -q '^TEST  .A' '$TMP/k7a.txt' && tail -1 '$TMP/k7a.txt' | grep -q '^\.'"
+    check "cassette : vitesse rapide au démarrage (\$50 = 0, RAM à zéro)" test "$(od -An -tx1 -j $((0x50)) -N1 "$TMP/k7a.bin" | tr -d ' ')" = 00
     check "cassette : WAV 16 bits 44 100 Hz, deux tonalités (demi-périodes 314 et 626 cycles)" python3 -c "
 import struct,collections,sys
 d=open('$TMP/k7.wav','rb').read()
@@ -97,13 +99,22 @@ k=collections.Counter(r)
 sys.exit(0 if k[18]+k[19]>1000 and k[36]+k[37]>100 else 1)"
     "$HOST" --tanex "$TANEX" --cycles 40000000 --type-at '1500000:F,TEST\n' --tape-in "$TMP/k7.wav" --tape-at 1600000 \
         --dump-ram "$TMP/k7b.bin" --screen-text "$TMP/k7b.txt"
-    check "cassette : F,TEST relit le fichier (nom et adresse affichés)" grep -q "^TEST  .A  0400" "$TMP/k7b.txt"
-    check "cassette : les 16 octets relus sont identiques" cmp -s <(tail -c +1025 "$TMP/k7a.bin" | head -c 16) <(tail -c +1025 "$TMP/k7b.bin" | head -c 16)
-    "$HOST" --tanex "$TANEX" --cycles 12000000 --type-at '1500000:M400\n77\n' --type-at '1800000:F\n' \
-        --type-at '2200000:D400,40F,RAPIDE\n' --tape-out "$TMP/k7f.wav"
-    "$HOST" --tanex "$TANEX" --cycles 20000000 --type-at '1500000:F\n' --type-at '1800000:F,RAPIDE\n' \
-        --tape-in "$TMP/k7f.wav" --tape-at 1900000 --dump-ram "$TMP/k7f.bin" --screen-text "$TMP/k7f.txt"
-    check "cassette : vitesse rapide (F) aller-retour" bash -c "grep -q '^RAPIDE.A  0400' '$TMP/k7f.txt' && [ \$(od -An -tx1 -j1024 -N1 '$TMP/k7f.bin' | tr -d ' ') = 77 ]"
+    check "cassette rapide : F,TEST relit le fichier (nom et adresse affichés)" grep -q "^TEST  .A  0400" "$TMP/k7b.txt"
+    check "cassette rapide : les 16 octets relus sont identiques" cmp -s <(tail -c +1025 "$TMP/k7a.bin" | head -c 16) <(tail -c +1025 "$TMP/k7b.bin" | head -c 16)
+    "$HOST" --tanex "$TANEX" --cycles 40000000 --type-at '1500000:M400\n5A\n' --type-at '1800000:C\n' \
+        --type-at '2200000:D400,40F,CUTS\n' --tape-out "$TMP/k7c.wav" --dump-ram "$TMP/k7c.bin"
+    check "cassette : C passe en CUTS (\$50 = \$43)" test "$(od -An -tx1 -j $((0x50)) -N1 "$TMP/k7c.bin" | tr -d ' ')" = 43
+    "$HOST" --tanex "$TANEX" --cycles 60000000 --type-at '1500000:C\n' --type-at '1800000:F,CUTS\n' \
+        --tape-in "$TMP/k7c.wav" --tape-at 1900000 --dump-ram "$TMP/k7d.bin" --screen-text "$TMP/k7d.txt"
+    check "cassette CUTS : aller-retour (nom, adresse, octet relu)" bash -c "grep -q '^CUTS  .A  0400' '$TMP/k7d.txt' && [ \$(od -An -tx1 -j1024 -N1 '$TMP/k7d.bin' | tr -d ' ') = 5a ]"
+    # Décodeur hors ligne WAV -> .TAP (tools/wav2tap.py) et chargement direct (--tap).
+    python3 "$ROOT/tools/wav2tap.py" "$TMP/k7.wav" "$TMP/k7.tap" >/dev/null 2>&1
+    check "wav2tap : enregistrement rapide -> .TAP (en-tête, 16 octets de données)" bash -c "[ \$(stat -c%s '$TMP/k7.tap') -eq 28 ] && head -c 12 '$TMP/k7.tap' | cmp -s - <(printf 'TEST  .A\x04\x0f\x04\x00') && cmp -s <(tail -c 16 '$TMP/k7.tap') <(tail -c +1025 '$TMP/k7a.bin' | head -c 16)"
+    python3 "$ROOT/tools/wav2tap.py" "$TMP/k7c.wav" "$TMP/k7c.tap" >/dev/null 2>&1
+    check "wav2tap : enregistrement CUTS -> .TAP" bash -c "head -c 13 '$TMP/k7c.tap' | cmp -s - <(printf 'CUTS  .A\x04\x0f\x04\x00\x5a')"
+    "$HOST" --tanex "$TANEX" --tap "$TMP/k7.tap" --cycles 10 --dump-ram "$TMP/k7t.bin" 2>"$TMP/k7t.err"
+    check "--tap : chargement direct en \$0400-\$040F (nom et bornes affichés)" bash -c "grep -q 'TEST  .A' '$TMP/k7t.err' && grep -q '0400-040F' '$TMP/k7t.err' && cmp -s <(tail -c 16 '$TMP/k7.tap') <(tail -c +1025 '$TMP/k7t.bin' | head -c 16)"
+    check "--tap : fichier incohérent refusé" bash -c "head -c 20 '$TMP/k7.tap' > '$TMP/bad.tap'; ! '$HOST' --tanex '$TANEX' --tap '$TMP/bad.tap' --cycles 10 2>/dev/null"
     check "cassette : sans TANEX refusée" bash -c "! '$HOST' --tape-out '$TMP/x.wav' --cycles 10 2>/dev/null"
     check "cassette : WAV invalide refusé" bash -c "! '$HOST' --tanex '$TANEX' --tape-in '$ROOT/roms/mt65/charset.rom' --cycles 10 2>/dev/null"
     MASTER="$ROOT/references/microtan65/disks/tandos_master.img"

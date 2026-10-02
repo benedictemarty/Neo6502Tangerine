@@ -98,7 +98,7 @@ typedef struct {
 void mm_init(mt_menu *m);
 /* Ouverture : retour à la page principale (le curseur est gardé). */
 void mm_open(mt_menu *m);
-/* Liste les .img (et .dsk) — ou les .wav, ou les .m65/.dmp — de la clé et du réseau (racine), triés, réseau à la suite. */
+/* Liste les .img (et .dsk) — ou les .wav et .tap, ou les .m65/.dmp — de la clé et du réseau (racine), triés, réseau à la suite. */
 int  mm_scan(mt_menu *m);
 int  mm_scan_kind(mt_menu *m, int kind);     /* MM_SCAN_DISK, MM_SCAN_WAV, MM_SCAN_GAME */
 mm_action mm_key(mt_menu *m, int key);

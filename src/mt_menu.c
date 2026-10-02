@@ -61,7 +61,7 @@ static bool has_ext(const char *name, const char *ext)
 
 static bool is_wanted(const char *name, int kind)
 {
-    if (kind == MM_SCAN_WAV) return has_ext(name, "wav");
+    if (kind == MM_SCAN_WAV) return has_ext(name, "wav") || has_ext(name, "tap");
     if (kind == MM_SCAN_GAME) return has_ext(name, "m65") || has_ext(name, "dmp");
     return has_ext(name, "img") || has_ext(name, "dsk");
 }
@@ -409,7 +409,7 @@ static void draw_main(const mt_menu *m, osd_surface_t *s)
 static void draw_browse(const mt_menu *m, osd_surface_t *s)
 {
     char buf[128];
-    if (m->target == MM_TARGET_TAPE) snprintf(buf, sizeof buf, "Cassette — choisir une bande (.wav)");
+    if (m->target == MM_TARGET_TAPE) snprintf(buf, sizeof buf, "Cassette — choisir une bande (.wav) ou un .tap (chargé aussitôt en RAM)");
     else if (m->target == MM_TARGET_GAMES) snprintf(buf, sizeof buf, "Jeux — choisir un instantané (.m65, .dmp) : le Microtan redémarre dessus");
     else snprintf(buf, sizeof buf, "Unité %d: (lecteur %d face %d) — choisir une image", m->target, m->target >> 1,
                   m->target & 1);

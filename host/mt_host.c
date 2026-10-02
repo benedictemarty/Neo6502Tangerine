@@ -27,6 +27,7 @@
 #include "platforms/pc/neo_tnfs_udp.h"
 #include "../src/disks.h"
 #include "../src/wavfile.h"
+#include "../src/tapfile.h"
 
 #define KEY_INTERVAL 20000      /* cycles minimum entre deux touches (~27 ms à 750 kHz) */
 
@@ -253,6 +254,7 @@ static void usage(void)
         "  --net HÔTE[:PORT]  monte le serveur TNFS (UDP, port 16384 par défaut) en volume net:\n"
         "  --wav F            sortie de la carte son en WAV (22 050 Hz, 8 bits, mono) ; implique --sound\n"
         "  --tape-in F        cassette (WAV PCM 8/16 bits) lue sur CB2 de la VIA n° 1 (TANEX)\n"
+        "  --tap F            cassette rapide : fichier .TAP chargé directement en RAM, sans lancement\n"
         "  --tape-at C        départ de la bande au cycle C (défaut 0)\n"
         "  --tape-out F       enregistre PB7 de la VIA n° 1 (sortie cassette) en WAV 16 bits 44 100 Hz\n"
         "  --ay-log F         journal des écritures $BC00-$BC03 (cycle adresse valeur)\n"
@@ -276,7 +278,7 @@ int main(int argc, char **argv)
     bool no_keyboard = false, sound = false, colour_vdu = false, tanram = false;
     const char *net_server = NULL;
     const char *tandos_path = NULL, *vdu_text_out = NULL, *disk_arg[TD_UNITS] = { 0 };
-    const char *wav_path = NULL, *tape_in_path = NULL, *tape_out_path = NULL;
+    const char *wav_path = NULL, *tape_in_path = NULL, *tape_out_path = NULL, *tap_path = NULL;
     uint64_t tape_at = 0;
     const char *key_text[8];
     uint64_t key_at[8];
@@ -299,6 +301,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--load-boot"))   boot_path = v;
         else if (!strcmp(a, "--wav"))         { wav_path = v; sound = true; }
         else if (!strcmp(a, "--tape-in"))     tape_in_path = v;
+        else if (!strcmp(a, "--tap"))         tap_path = v;
         else if (!strcmp(a, "--tape-out"))    tape_out_path = v;
         else if (!strcmp(a, "--tape-at"))     tape_at = strtoull(v, NULL, 0);
         else if (!strcmp(a, "--ay-log"))      { ay_log = fopen(v, "w"); if (!ay_log) return 1; }
@@ -357,6 +360,14 @@ int main(int argc, char **argv)
     neo_storage_set(NEO_VOL_USB, "Dossier", &neo_storage_posix_ops, "");
     if (net_server && mount_net(net_server))
         return 1;
+    if (tap_path) {                             /* .TAP : contenu logique d'un fichier XBUG, chargé en RAM */
+        neo_file_t f;
+        tap_info ti;
+        bool ok = neo_file_open_path(&f, tap_path, NEO_READ) && tap_load_stream(&h.mt, neo_file_read_cb, &f, f.size, &ti);
+        neo_file_close(&f);
+        if (!ok) { fprintf(stderr, "mt_host: %s : .TAP illisible ou incohérent\n", tap_path); return 1; }
+        fprintf(stderr, "mt_host: « %s » chargé en %04X-%04X\n", ti.name, ti.start, ti.end);
+    }
     tp_init(&tape);
     if (tape_in_path || tape_out_path) {
         if (!h.mt.tanex) { fprintf(stderr, "mt_host: la cassette demande --tanex\n"); return 1; }
