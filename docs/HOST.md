@@ -57,7 +57,7 @@ Note : DIR, FORMAT, INIT… sont des utilitaires chargés depuis la disquette sy
 
 | ROM | Carte seule | Remarque |
 |---|---|---|
-| `tanbug_orig.k3` | ✅ bannière « TANBUG », clavier, commandes | fin de `microtan_original.rom` ; version non identifiée (CRC `75e32d40`) |
+| `tanbug_orig.k3` | ✅ bannière « TANBUG », clavier, commandes | fin de `microtan_original.rom` : **TANBUG V2.3 « patched »** (BIOS `tanbug23p` de MAME : `tanbug_2.rom` + `tanbug.rom`, SHA1 identiques) |
 | `tanbug3b.k3` | ❌ pas d'affichage des caractères | lit la largeur de ligne de la Colour VDU en `$A640` ; sans carte, lit `$FF`. microtan65 contourne par un correctif ad hoc, MAME non |
 
 Exemple : `MFC00` affiche `MFC00,4C,` (octet de la ROM en `$FC00`).

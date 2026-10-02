@@ -24,6 +24,11 @@ if [ -f "$MAME_SRC" ]; then
         sha=$(sha1sum "$ROMS/mt65/$f" | cut -d' ' -f1)
         check "$f référencé par MAME (SHA1 $sha)" grep -q "\"$f\".*SHA1($sha)" "$MAME_SRC"
     done
+    # tanbug_orig.k3 = TANBUG V2.3 « patched » de MAME (BIOS tanbug23p) : deux ROM de 1 Ko
+    sha=$(head -c 1024 "$ROMS/mt65/tanbug_orig.k3" | sha1sum | cut -d' ' -f1)
+    check "tanbug_orig.k3 \$F800 = tanbug_2.rom de MAME (TANBUG V2.3 patched)" grep -q "\"tanbug_2.rom\".*SHA1($sha)" "$MAME_SRC"
+    sha=$(tail -c 1024 "$ROMS/mt65/tanbug_orig.k3" | sha1sum | cut -d' ' -f1)
+    check "tanbug_orig.k3 \$FC00 = tanbug.rom de MAME (TANBUG V2.3 patched)" grep -q "\"tanbug.rom\".*SHA1($sha)" "$MAME_SRC"
 else
     echo "SKIP  comparaison MAME (references/mame absent)"
 fi

@@ -11,13 +11,23 @@ fail=0; pass=0
 command -v mame >/dev/null || { echo "SKIP  golden MAME (mame absent)"; exit 0; }
 [ -x "$HOST" ] || { echo "SKIP  golden MAME (build/mt_host absent)"; exit 0; }
 
-# rom locale : nom de BIOS MAME sous lequel la charger
-for pair in tanbug3b.k3:tanbug3b tanbug_orig.k3:tanbug31; do
+# TANBUG V2.3 « patched » de MAME (BIOS tanbug23p) : tanbug_orig.k3 = tanbug_2.rom ($F800, CRC 7e215313)
+# + tanbug.rom ($FC00, CRC c8221d9e), deux ROM de 1 Ko aux empreintes de MAME.
+bios_files() {   # bios_files BIOS DOSSIER
+    case "$1" in
+        tanbug23p) head -c 1024 "$ROOT/roms/mt65/tanbug_orig.k3" > "$2/tanbug_2.rom"
+                   tail -c 1024 "$ROOT/roms/mt65/tanbug_orig.k3" > "$2/tanbug.rom" ;;
+        tanbug3b)  cp "$ROOT/roms/mt65/tanbug3b.k3" "$2/tanbug3b.k3" ;;
+    esac
+    cp "$ROOT/roms/mt65/charset.rom" "$2/"
+}
+
+# rom locale : nom de BIOS MAME (empreintes identiques)
+for pair in tanbug3b.k3:tanbug3b tanbug_orig.k3:tanbug23p; do
     rom="${pair%%:*}"; bios="${pair##*:}"
     [ -f "$ROOT/roms/mt65/$rom" ] || { echo "SKIP  $rom absente"; continue; }
     mkdir -p "$TMP/$bios/mt65"
-    cp "$ROOT/roms/mt65/$rom" "$TMP/$bios/mt65/$bios.k3"
-    cp "$ROOT/roms/mt65/charset.rom" "$TMP/$bios/mt65/"
+    bios_files "$bios" "$TMP/$bios/mt65"
     MT_DUMP="$TMP/$bios.mame" mame mt65 -bios "$bios" -rompath "$TMP/$bios" \
         -keyboard "" -tanbus:tanex "" -tanbus:0 "" -tanbus:2 "" \
         -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 5 \
@@ -35,7 +45,7 @@ done
 T="$ROOT/roms/mt65/tanex.rom"
 if [ -f "$T" ]; then
     R="$TMP/tanex/mt65"; mkdir -p "$R"
-    cp "$ROOT/roms/mt65/tanbug_orig.k3" "$R/tanbug31.k3"; cp "$ROOT/roms/mt65/charset.rom" "$R/"
+    bios_files tanbug23p "$R"
     for part in basl.j2:0:4096 basm.h2:4096:4096 bash.d3:8192:2048 toolkit.e2:10240:2048 xbug.g2:12288:2048; do
         IFS=: read -r name skip count <<<"$part"
         tail -c +$((skip + 1)) "$T" | head -c "$count" > "$R/$name"
@@ -43,7 +53,7 @@ if [ -f "$T" ]; then
     for f in fforth.j2:4096 fforth.h2:4096 assem12.j2:4096 hrgtkt.e2:2048 vdutkt.e2:2048 pgmtkt.e2:2048; do
         head -c "${f#*:}" /dev/zero > "$R/${f%:*}"
     done
-    MT_DUMP="$TMP/tanex.mame" MT_DUMP_END=0x1FFF mame mt65 -bios tanbug31 -rompath "$TMP/tanex" \
+    MT_DUMP="$TMP/tanex.mame" MT_DUMP_END=0x1FFF mame mt65 -bios tanbug23p -rompath "$TMP/tanex" \
         -keyboard "" -tanbus:0 "" -tanbus:2 "" \
         -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 5 \
         -autoboot_script "$ROOT/tests/mame/dump_ram.lua" >/dev/null 2>&1
@@ -65,7 +75,7 @@ if [ -f "$T" ]; then
     for game in "$ROOT"/references/microtan65/programs/*.m65; do
         [ "$(stat -c%s "$game")" -eq 8263 ] || continue
         name=$(basename "$game" .m65)
-        MT_NO_CLEAR=1 MT_DUMP="$TMP/$name.mame" MT_DUMP_END=0x1FFF mame mt65 -bios tanbug31 -rompath "$TMP/tanex" \
+        MT_NO_CLEAR=1 MT_DUMP="$TMP/$name.mame" MT_DUMP_END=0x1FFF mame mt65 -bios tanbug23p -rompath "$TMP/tanex" \
             -keyboard "" -tanbus:0 "" -tanbus:2 "" -dump "$game" \
             -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 5 \
             -autoboot_script "$ROOT/tests/mame/dump_ram.lua" >/dev/null 2>&1
@@ -76,7 +86,7 @@ if [ -f "$T" ]; then
             echo "PASS  jeu $name : RAM \$0000-\$1FFF identique à MAME ($(cat "$TMP/$name.mame.cycles") cycles)"; pass=$((pass+1))
         elif [[ "$KNOWN" == *" $name "* ]]; then
             if [[ "$EARLY" == *" $name "* ]]; then
-                MT_DUMP_AT=0.9 MT_NO_CLEAR=1 MT_DUMP="$TMP/$name.early.mame" MT_DUMP_END=0x1FFF mame mt65 -bios tanbug31 \
+                MT_DUMP_AT=0.9 MT_NO_CLEAR=1 MT_DUMP="$TMP/$name.early.mame" MT_DUMP_END=0x1FFF mame mt65 -bios tanbug23p \
                     -rompath "$TMP/tanex" -keyboard "" -tanbus:0 "" -tanbus:2 "" -dump "$game" \
                     -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 5 \
                     -autoboot_script "$ROOT/tests/mame/dump_ram.lua" >/dev/null 2>&1
@@ -97,7 +107,7 @@ if [ -f "$T" ]; then
     # Carte son : écritures $BC00-$BC03 de berzerk identiques à MAME (carte Bulldog présente), 3 s.
     B="$ROOT/references/microtan65/programs/berzerk.m65"
     if [ -f "$B" ]; then
-        MT_AYLOG="$TMP/ay.mame" mame mt65 -bios tanbug31 -rompath "$TMP/tanex" -keyboard "" -tanbus:0 "" -dump "$B" \
+        MT_AYLOG="$TMP/ay.mame" mame mt65 -bios tanbug23p -rompath "$TMP/tanex" -keyboard "" -tanbus:0 "" -dump "$B" \
             -video none -sound none -nothrottle -skip_gameinfo -seconds_to_run 3 \
             -autoboot_script "$ROOT/tests/mame/ay_log.lua" >/dev/null 2>&1
         "$HOST" --no-keyboard --rom "$ROOT/roms/mt65/tanbug_orig.k3" --tanex "$T" --load "$B" --sound \

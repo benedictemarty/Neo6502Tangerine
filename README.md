@@ -38,7 +38,9 @@ Démarrer TANBUG sur PC :
 ./build/mt_host --cycles 3000000 --type-at '1500000:MFC00\n' --screen-text ecran.txt
 ```
 
-Lancer MAME sur la ROM disponible (TANBUG V2.3 par défaut absent) :
+Lancer MAME sur les ROMs disponibles (TANBUG V2.3 non patché, BIOS par défaut, absent) : `tanbug3b`, ou
+TANBUG V2.3 « patched » (`tanbug_orig.k3`, BIOS `tanbug23p` : ses deux moitiés de 1 Ko sous les noms de MAME,
+`tanbug_2.rom` et `tanbug.rom`, comme le fait `tests/test_golden_mame.sh`) :
 
 ```bash
 mame mt65 -rompath roms -bios tanbug3b
