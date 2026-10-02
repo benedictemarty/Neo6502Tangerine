@@ -42,13 +42,14 @@ static mt_machine *machine;
 static bool usb_mounted;
 static bool dirty = true;                       /* surface à redessiner */
 
-/* Touches du menu : posées par les rappels USB, traitées par ui_poll */
-static volatile uint16_t keys[16];
-static volatile uint32_t key_head, key_tail;
+/* Touches du menu : posées par les rappels USB, traitées par ui_poll. Noms distincts de la file du Microtan
+ * (key_head, key_tail de main.c) : tools/carte.py trouve les variables par leur nom dans l'ELF. */
+static volatile uint16_t menu_keys[16];
+static volatile uint32_t menu_key_head, menu_key_tail;
 
 static void push_key(int k)
 {
-    if (key_tail - key_head < 16) { keys[key_tail % 16] = (uint16_t)k; key_tail++; }
+    if (menu_key_tail - menu_key_head < 16) { menu_keys[menu_key_tail % 16] = (uint16_t)k; menu_key_tail++; }
 }
 
 void ui_toggle(void)
@@ -390,9 +391,9 @@ void ui_poll(void)
     }
     usb_poll();
     net_poll();
-    while (key_head != key_tail) {
-        int k = keys[key_head % 16];
-        key_head++;
+    while (menu_key_head != menu_key_tail) {
+        int k = menu_keys[menu_key_head % 16];
+        menu_key_head++;
         action(mm_key(&menu, k));
         dirty = true;
     }

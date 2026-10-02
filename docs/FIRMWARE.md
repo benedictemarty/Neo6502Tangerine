@@ -154,6 +154,25 @@ hausses du compteur de PicoDVI (mesure commune des projets Neo6502). **Non encor
 - `socle-2026-10-01-4` (reload `237c17c`, utilisé depuis v0.10.1) : reste du compteur conservé (fréquence moyenne
   exacte), périodes < 8 mélangées à mi-volume (plus de sifflement), IRQ sans `memset`, verrou réservé.
 
+## Essais sur la carte du 2026-10-02 (v0.24.0 / v0.25.0, sonde SWD)
+
+Mesure commune des traits rouges (`tools/carte.py video` : durée maximale du rendu d'une ligne / lignes
+rouges cumulées), 960 × 544 à 60 Hz, budget ≈ 59 µs par tampon :
+
+| Variante, phase | Ligne la plus longue | Lignes rouges |
+|---|---|---|
+| Base (TANEX + son) : démarrage | 22,5 µs | 0 |
+| Base : 60 s de jeu (Invaders, puis berzerk) | 22,7 µs | 0 |
+| Base : frappe (commandes TANBUG) | 22,5 µs | 0 |
+| Base : menu F1 affiché (OSD) | 46,3 µs | 0 |
+| Colour VDU, v0.24.0 (arrondi calculé à chaque ligne) | **80,9 µs** | **46 244** |
+| Colour VDU, v0.25.0 (motifs précalculés en RAM) : démarrage puis frappe | 54,9 µs | 0 |
+
+- Son : berzerk audible (cartes AY) ; Invaders muet, comme attendu (son en `$BC04`, non émulé).
+- Colour VDU : TANBUG V3B s'affiche (blanc sur noir : TANBUG n'écrit aucun code de couleur).
+- Sonde : depuis v0.25.0, la file de touches du menu (`menu_key_head`…) a un nom distinct de celle du
+  Microtan (`key_head`…) ; avant, `carte.py taper` écrivait dans celle du menu.
+
 ## Tester sans carte (`make test-cosim`)
 
 `build/mt_cosim` exécute `microtan.elf` sur libemul (émulateur RP2040, `~/loci/emul`) face au 65C02 de

@@ -14,16 +14,45 @@
 /* Police en RAM : 96 caractères ($20-$7F) x 10 lignes de 5 bits (bit 4 à gauche) ; la 10e ligne est vide. */
 static uint8_t TT_RAM font[96][10];
 
+/* Motifs précalculés (tt_init), dans l'ordre des plans (bit 0 = pixel de gauche) : caractères arrondis par
+ * ligne (0-19), mosaïques contiguës et séparées. Le rendu d'une ligne n'est plus qu'une lecture par case :
+ * le calcul de l'arrondi à chaque ligne dépassait le budget de rendu sur le RP2040 (80,9 µs par ligne,
+ * mesuré sur la carte en v0.24.0, pour ~59 µs). */
+static uint16_t TT_RAM glyph[96][TT_CHAR_H];
+static uint16_t TT_RAM mosaic[2][64][TT_CHAR_H];
+
+static uint16_t rom_data(uint8_t code, int row);
+static uint16_t rounding(uint16_t a, uint16_t b);
+static uint16_t gfx_data(uint8_t data, int row, bool separated);
+
+static uint16_t reverse12(uint16_t b)
+{
+    uint16_t r = 0;
+    for (int i = 0; i < 12; i++) if (b & (1u << i)) r |= (uint16_t)(1u << (11 - i));
+    return r;
+}
+
 void tt_init(void)
 {
     for (int c = 0; c < 96; c++)
         for (int r = 0; r < 10; r++)
             font[c][r] = r < 9 ? bbc_teletext_font[c][r] : 0;
+    for (int c = 0; c < 96; c++)
+        for (int r = 0; r < TT_CHAR_H; r++) {
+            uint8_t code = (uint8_t)(0x20 + c);
+            glyph[c][r] = reverse12(rounding(rom_data(code, r), rom_data(code, r + ((r & 1) ? 1 : -1))) & 0xFFF);
+        }
+    for (int sep = 0; sep < 2; sep++)
+        for (int i = 0; i < 64; i++)
+            for (int r = 0; r < TT_CHAR_H; r++) {
+                uint8_t data = (uint8_t)(0x20 | (i & 0x1F) | ((i & 0x20) << 1));   /* index -> code (bits 0-4, 6) */
+                mosaic[sep][i][r] = reverse12(gfx_data(data, r, sep) & 0xFFF);
+            }
 }
 
 /* MAME get_rom_data : ligne row (0-19) du caractère, 5 points doublés -> 10 bits (bits 9-0, bit 9 à gauche
  * après les 2 bits de marge 11-10). */
-TT_HOT static uint16_t rom_data(uint8_t code, int row)
+static uint16_t rom_data(uint8_t code, int row)
 {
     if (row < 0 || row >= 20 || code < 0x20) return 0;
     uint16_t c = font[code - 0x20][row >> 1];
@@ -31,13 +60,13 @@ TT_HOT static uint16_t rom_data(uint8_t code, int row)
                       ((c & 0x08) * 0x18) + ((c & 0x10) * 0x30));
 }
 
-TT_HOT static uint16_t rounding(uint16_t a, uint16_t b)
+static uint16_t rounding(uint16_t a, uint16_t b)
 {
     return (uint16_t)(a | ((a >> 1) & b & ~(b >> 1)) | ((a << 1) & b & ~(b << 1)));
 }
 
 /* MAME get_gfx_data : mosaïque 2 x 3 (bits 0, 1 / 2, 3 / 4, 6). */
-TT_HOT static uint16_t gfx_data(uint8_t data, int row, bool separated)
+static uint16_t gfx_data(uint8_t data, int row, bool separated)
 {
     uint16_t c = 0;
     switch (row >> 1) {
@@ -74,7 +103,7 @@ TT_HOT void tt_frame_rows(const mpvdu *v, bool bottom[TT_ROWS])
     }
 }
 
-/* Une rangée de caractères : motif de 12 bits (bit 11 = pixel de gauche) et couleurs allumée / éteinte par case. */
+/* Une rangée de caractères : motif de 12 bits (bit 0 = pixel de gauche) et couleurs allumée / éteinte par case. */
 typedef struct { uint16_t bits[TT_COLS]; uint8_t on[TT_COLS], off[TT_COLS]; } tt_cells;
 
 TT_HOT static void render_cells(const mpvdu *v, const bool bottom[TT_ROWS], int y, unsigned frame, tt_cells *cells)
@@ -136,9 +165,9 @@ TT_HOT static void render_cells(const mpvdu *v, const bool bottom[TT_ROWS], int 
 
         uint16_t bits;
         if (!cur_gfx || !(data & 0x20))
-            bits = rounding(rom_data(data, r), rom_data(data, r + ((r & 1) ? 1 : -1)));
+            bits = data < 0x20 ? 0 : glyph[data - 0x20][r];
         else
-            bits = gfx_data(data, r, cur_sep);
+            bits = mosaic[cur_sep][(data & 0x1F) | ((data & 0x40) >> 1)][r];
 
         uint8_t inv = (uint8_t)(((raw & 0x80) ? 7 : 0) ^ ((cursor_on && addr == cursor) ? 7 : 0));
         cells->bits[col] = bits & 0xFFF;
@@ -152,12 +181,10 @@ void tt_render_line(const mpvdu *v, const bool bottom[TT_ROWS], int y, unsigned 
     tt_cells cells;
     render_cells(v, bottom, y, frame, &cells);
     for (int col = 0; col < TT_COLS; col++)
-        for (int b = 11; b >= 0; b--)
+        for (int b = 0; b < TT_CHAR_W; b++)
             *out++ = (cells.bits[col] >> b) & 1 ? cells.on[col] : cells.off[col];
 }
 
-/* Inversion de 4 bits (en RAM : lue par le cœur 1). */
-static uint8_t TT_RAM rev4[16] = { 0, 8, 4, 12, 2, 10, 6, 14, 1, 9, 5, 13, 3, 11, 7, 15 };
 
 TT_HOT void tt_render_planes(const mpvdu *v, const bool bottom[TT_ROWS], int y, unsigned frame, int width,
                              uint32_t *red, uint32_t *green, uint32_t *blue)
@@ -170,9 +197,7 @@ TT_HOT void tt_render_planes(const mpvdu *v, const bool bottom[TT_ROWS], int y, 
     render_cells(v, bottom, y, frame, &cells);
     unsigned pos = (unsigned)(width - TT_W) / 2;
     for (int col = 0; col < TT_COLS; col++, pos += TT_CHAR_W) {
-        uint32_t b = cells.bits[col];
-        /* bit 11 (gauche) -> bit 0 : inversion des 12 bits */
-        uint32_t rb = ((uint32_t)rev4[b & 15] << 8) | ((uint32_t)rev4[(b >> 4) & 15] << 4) | rev4[b >> 8];
+        uint32_t rb = cells.bits[col];                 /* déjà dans l'ordre des plans */
         uint32_t nb = ~rb & 0xFFF;
         unsigned w = pos >> 5, sh = pos & 31;
         for (int p = 0; p < 3; p++) {
