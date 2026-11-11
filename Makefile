@@ -1,23 +1,23 @@
 CC      ?= cc
 CFLAGS  ?= -std=c11 -Wall -Wextra -Werror -O2
 # Cœur 65C02 validé SingleStepTests, lié depuis Phosphoneo (EUPL-1.2, même auteur).
-PHOSPHONEO ?= $(HOME)/Phosphoneo
+PHOSPHONEO ?= $(HOME)/Projets/Phosphoneo
 # Émulateur RP2040 (libemul) pour la co-simulation du firmware.
 LOCI_EMUL_DIR ?= $(HOME)/loci/emul
 PICO_SDK_PATH ?= $(HOME)/pico-sdk
 PICO_BUILD = $(BUILD)/pico
-# Briques du socle Neo6502 (reload-emulator) à une étiquette épinglée (ADR 0004) : scripts/fetch_socle.sh.
+# Briques du socle Neo6502 (Neo6502Socle) à une étiquette épinglée (ADR 0004) : scripts/fetch_socle.sh.
 SOCLE = $(BUILD)/socle
-SOCLE_TAG ?= socle-2026-10-01-23
+SOCLE_TAG ?= socle-2026-11-11-4
 CORE_SRC = src/microtan.c $(SOCLE)/src/chips/via6522.c src/bulldog.c src/mpvdu.c src/teletext.c src/tandos.c src/tape.c
 CORE_DEP = $(CORE_SRC) src/microtan.h src/bulldog.h src/mpvdu.h src/teletext.h src/tandos.h src/tape.h $(SOCLE)/SOCLE
 CORE_INC = -I$(SOCLE)/src/chips -I$(SOCLE)/src/systems -I$(SOCLE)/src
 # Menu OSD et disquettes par neo_storage (socle : osd.h, neo_storage.h)
 MENU_SRC = src/disks.c src/mt_menu.c src/wavfile.c src/tapfile.c
 MENU_DEP = $(MENU_SRC) src/disks.h src/mt_menu.h src/wavfile.h src/tapfile.h
-# Second SDK (1.5.1, celui de reload-emulator et des autres projets Neo6502) : compatibilité du correctif PicoDVI.
-PICO_SDK15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/pico-sdk
-PICO_TINYUSB15_PATH ?= $(HOME)/reload-emulator/platforms/rp2040/lib/tinyusb
+# Second SDK (1.5.1, celui de Neo6502Socle et des autres projets Neo6502) : compatibilité du correctif PicoDVI.
+PICO_SDK15_PATH ?= $(HOME)/Projets/Neo6502Socle/platforms/rp2040/lib/pico-sdk
+PICO_TINYUSB15_PATH ?= $(HOME)/Projets/Neo6502Socle/platforms/rp2040/lib/tinyusb
 BUILD   := build
 
 .PHONY: test-menu tnfsd all references roms socle test-core1 firmware-vdu test-teletext host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean

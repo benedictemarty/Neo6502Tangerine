@@ -9,7 +9,7 @@ endif()
 # TinyUSB 0.21.0 (règle commune Neo6502 : pilote hôte RP2040 corrigé) plutôt que la 0.18.0 du pico-sdk 2.2.0 ;
 # -DPICO_TINYUSB_PATH=… pour une autre copie.
 if (NOT DEFINED PICO_TINYUSB_PATH AND NOT DEFINED ENV{PICO_TINYUSB_PATH})
-    foreach(dir $ENV{HOME}/neo-deps/tinyusb-0.21 $ENV{HOME}/reload-emulator/platforms/rp2040/lib/tinyusb)
+    foreach(dir $ENV{HOME}/neo-deps/tinyusb-0.21 $ENV{HOME}/Projets/Neo6502Socle/platforms/rp2040/lib/tinyusb)
         if (EXISTS ${dir}/src/tusb.h)
             set(PICO_TINYUSB_PATH ${dir})
             break()
@@ -26,7 +26,7 @@ pico_sdk_init()
 
 set(MT_ROOT ${CMAKE_CURRENT_LIST_DIR}/..)
 # Briques du socle Neo6502 (ADR 0004), extraites par scripts/fetch_socle.sh (make socle).
-set(MT_SOCLE ${MT_ROOT}/build/socle CACHE PATH "Briques du socle reload-emulator (étiquette épinglée)")
+set(MT_SOCLE ${MT_ROOT}/build/socle CACHE PATH "Briques du socle Neo6502Socle (étiquette épinglée)")
 if (NOT EXISTS ${MT_SOCLE}/SOCLE)
     message(FATAL_ERROR "Socle absent : make socle")
 endif()

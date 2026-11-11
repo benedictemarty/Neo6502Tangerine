@@ -55,3 +55,12 @@ VIA unique (étape 4b, v0.19.0, décision de bmarty) : notre `src/via6522.c` (4�
 calée sur MAME) est remplacée par celle du socle (`src/chips/via6522.c`, validée par les tests VICE du
 Vic20), réglée comme MAME là où le matériel n'est pas mesuré (compteurs en marche à l'allumage, latch
 `$B5F3`) ; la fin d'un monostable suit le matériel : son de berzerk en écart connu du golden MAME.
+
+## Révision du 2026-11-11 : le socle devient Neo6502Socle
+
+reload-emulator a été découpé en quatre projets voisins (Neo6502Socle, Neo6502Oric, Neo6502BBC, Neo6502Apple2). Tangerine **garde l'option B**
+(pico-sdk 2.2.0, PicoDVI, TinyUSB 0.21.0, bus bit-bang, co-simulation Phosphoneo) mais reprend ses briques de `~/Projets/Neo6502Socle` à
+l'étiquette `socle-2026-11-11-4` (au lieu de `~/reload-emulator` à `socle-2026-10-01-23`) : `scripts/fetch_socle.sh` (`SOCLE_REPO`, `SOCLE_TAG`),
+`make socle`, `PICO_SDK15_PATH`, `PICO_TINYUSB15_PATH`, `tools/core1_flash.py`. La police `bbc_teletext_font.h` a été remontée de Neo6502BBC dans le
+socle à cette occasion (elle sert aux deux). Nouveautés du socle disponibles : `neo_net.[ch]` (montage réseau commun, remplacerait la copie de
+`net_poll` de `ui.c`), mesures et écriture différée optionnelle de `neo_storage_fatfs.c`, correctifs des puces (lots L1 à L6).
