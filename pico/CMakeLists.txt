@@ -103,6 +103,7 @@ add_executable(microtan
     ${MT_SOCLE}/platforms/rp2040/src/msc_app.c
     ${MT_SOCLE}/platforms/rp2040/src/neo_storage_fatfs.c
     ${MT_SOCLE}/platforms/rp2040/src/neo_cdc_serial.c
+    ${MT_SOCLE}/platforms/rp2040/src/neo_net.c
     ${MT_SOCLE}/platforms/rp2040/src/audio.c
     ${MT_ROOT}/src/hid_keys.c
     ${MT_ROOT}/src/scale.c

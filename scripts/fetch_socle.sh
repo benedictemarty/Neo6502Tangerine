@@ -13,7 +13,8 @@ FILES="src/chips/ay38910psg.h src/chips/via6522.c src/chips/via6522.h src/device
  src/osd/osd.h src/osd/osd_font.h src/osd/osd_panel.h
  src/devices/neo_storage.h src/devices/neo_tnfs.h src/devices/neo_esp_at.h src/devices/neo_dgram_serial.h
  platforms/pc/neo_storage_posix.h platforms/pc/neo_tnfs_udp.h
- platforms/rp2040/src/msc_app.c platforms/rp2040/src/neo_storage_fatfs.c platforms/rp2040/src/neo_cdc_serial.c"
+ platforms/rp2040/src/msc_app.c platforms/rp2040/src/neo_storage_fatfs.c platforms/rp2040/src/neo_cdc_serial.c
+ platforms/rp2040/src/neo_net.c platforms/rp2040/src/neo_net.h"
 # FatFs (R0.15, licence de type BSD) : répertoire entier
 DIRS="platforms/rp2040/lib/fatfs"
 git -C "$SOCLE_REPO" rev-parse -q --verify "refs/tags/$SOCLE_TAG" >/dev/null \

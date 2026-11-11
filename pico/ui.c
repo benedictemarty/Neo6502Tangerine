@@ -8,12 +8,7 @@
 
 #define NEO_STORAGE_IMPL
 #include "devices/neo_storage.h"
-#define NEO_TNFS_IMPL
-#include "devices/neo_tnfs.h"
-#define NEO_ESP_AT_IMPL
-#include "devices/neo_esp_at.h"
-#define NEO_DGRAM_SERIAL_IMPL
-#include "devices/neo_dgram_serial.h"
+#include "neo_net.h"   /* montage du volume réseau (socle) : porte les implémentations de TNFS, du modem AT et du relais série */
 
 #include "ui.h"
 #include "wavfile.h"
@@ -25,11 +20,6 @@
 extern bool msc_inquiry_complete;
 extern void msc_poll(void);
 extern const neo_storage_ops_t neo_storage_fatfs_ops;
-bool neo_cdc_ready(void);
-bool neo_cdc_port_ready(int port);
-uint32_t neo_cdc_mount_count(void);
-bool neo_cdc_write(void *ctx, const uint8_t *p, int n);
-int neo_cdc_read_byte(void *ctx, uint32_t timeout_us);
 
 volatile bool osd_visible;
 osd_surface_t osd_surfaces[2];
@@ -131,49 +121,63 @@ static void usb_poll(void)
     menu.usb = usb_mounted;
 }
 
-/* ---- Réseau net: (TNFS par le modem Wi-Fi Neo6502picowifi, comme l'Oric de reload) ---- */
+/* ---- Réseau net: (TNFS par le modem Wi-Fi Neo6502picowifi) : montage par neo_net.c du socle ---- */
 
-static neo_esp_t net_esp;
-static neo_dgram_t net_dgram;
-static neo_tnfs_t net_tnfs;
-static uint32_t net_tried;
+static neo_net_t net;
+static bool net_inited;
+
+/* Réactions de la machine aux événements du montage */
+static void net_event(neo_net_event_t ev, void *user)
+{
+    (void)user;
+    switch (ev) {
+    case NEO_NET_CONNECTING:
+        break;
+    case NEO_NET_TNFS_PORT_ENABLED:
+        mm_message(&menu, false, "Réseau : port TNFS du modem activé, redémarrage du modem");
+        dirty = true;
+        break;
+    case NEO_NET_MOUNTED:
+        if (disks.card) dk_retry_pending(&disks);
+        menu.net = true;
+        mm_message(&menu, false, "Réseau monté");
+        dirty = true;
+        break;
+    case NEO_NET_FAILED:
+        menu.net = false;
+        mm_message(&menu, true, "Réseau : serveur injoignable");
+        dirty = true;
+        break;
+    case NEO_NET_REMOVED:   /* modem retiré : le volume n'existe plus */
+        if (disks.card) dk_suspend_volume(&disks, NEO_VOL_NET);
+        neo_storage_set(NEO_VOL_NET, "Réseau", NULL, NULL);
+        menu.net = false;
+        mm_message(&menu, true, "Réseau : modem retiré");
+        dirty = true;
+        break;
+    }
+}
+
+/* Copie bornée (les champs de neo_net_t sont plus courts que ceux de TANDOS.CFG : coupés, jamais débordés) */
+static void net_copy(char *dst, size_t n, const char *src)
+{
+    size_t i = 0;
+    while (i + 1 < n && src[i]) { dst[i] = src[i]; i++; }
+    dst[i] = 0;
+}
 
 static void net_poll(void)
 {
-    if (net_tnfs.mounted && !neo_cdc_ready()) {
-        net_tnfs.mounted = false;
-        if (disks.card) dk_suspend_volume(&disks, NEO_VOL_NET);
-        neo_storage_set(NEO_VOL_NET, "Réseau", NULL, NULL);
-        mm_message(&menu, true, "Réseau : modem retiré");
-        dirty = true;
+    if (!net_inited) {
+        neo_net_init(&net, net_event, 0);
+        net_inited = true;
     }
-    menu.net = net_tnfs.mounted;
-    if (!disks.net[0] || net_tnfs.mounted || !neo_cdc_ready() || neo_cdc_mount_count() == net_tried) return;
-    net_tried = neo_cdc_mount_count();          /* un essai par branchement du modem (bloquant) */
-    char host[DK_PATH_MAX];
-    snprintf(host, sizeof host, "%s", disks.net);
-    char *colon = strchr(host, ':');
-    uint16_t port = colon ? (uint16_t)atoi(colon + 1) : NEO_TNFS_PORT;
-    if (colon) *colon = 0;
-    neo_esp_init(&net_esp, neo_cdc_write, neo_cdc_read_byte, (void *)0);
-    bool relay = neo_cdc_port_ready(1), ok;     /* port TNFS du modem s'il existe, sinon UDP par AT */
-    if (relay) {
-        neo_dgram_init(&net_dgram, neo_cdc_write, neo_cdc_read_byte, (void *)1);
-        neo_tnfs_init(&net_tnfs, neo_dgram_xfer, &net_dgram);
-        ok = neo_esp_set_tnfs(&net_esp, host, port, disks.wifi[0] ? disks.wifi : 0, disks.wifi_pass);
-    } else {
-        neo_tnfs_init(&net_tnfs, neo_esp_xfer, &net_esp);
-        ok = neo_esp_open_udp(&net_esp, host, port, disks.wifi[0] ? disks.wifi : 0, disks.wifi_pass);
-    }
-    ok = ok && neo_tnfs_mount(&net_tnfs, "/", 0, 0);
-    if (ok) {
-        neo_storage_set(NEO_VOL_NET, "Réseau", &neo_storage_tnfs_ops, &net_tnfs);
-        if (disks.card) dk_retry_pending(&disks);
-    }
-    menu.net = ok;
-    printf("Réseau : %s %s (%s)\n", disks.net, ok ? "monté" : "échec", relay ? "port TNFS" : "UDP par AT");
-    mm_message(&menu, !ok, ok ? "Réseau monté" : "Réseau : serveur injoignable");
-    dirty = true;
+    /* Réglages de TANDOS.CFG / du menu, relus à chaque image (copie bornée) */
+    net_copy(net.server, sizeof net.server, disks.net);
+    net_copy(net.ssid, sizeof net.ssid, disks.wifi);
+    net_copy(net.password, sizeof net.password, disks.wifi_pass);
+    neo_net_poll(&net);
+    menu.net = neo_net_mounted(&net);
 }
 
 /* ---- Cassette (TANEX) : bandes .wav lues en flux sur la clé ou le réseau, enregistrements sur la clé ---- */
