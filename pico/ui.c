@@ -54,6 +54,7 @@ bool ui_hid_key(uint8_t k)
     switch (k) {
     case 0x52: case 0x51: case 0x50: case 0x4F: case 0x4B: case 0x4E: case 0x4A: case 0x4D:
         push_key(0x100 | k); return true;                       /* flèches, pages, début, fin */
+    case 0x2B: push_key(0x100 | k); return true;                /* Tab (page Réseau) */
     case 0x28: case 0x58: push_key(MM_KEY_ENTER); return true;
     case 0x29: push_key(MM_KEY_ESC); return true;
     case 0x2A: push_key(MM_KEY_BS); return true;
@@ -65,7 +66,7 @@ bool ui_hid_key(uint8_t k)
 bool ui_ascii_key(int code)
 {
     if (!osd_visible) return false;
-    if (code > ' ' && code < 0x7F) push_key(code);
+    if (code >= ' ' && code < 0x7F) push_key(code);        /* espace compris (nom de réseau, mot de passe) */
     return true;
 }
 
@@ -83,6 +84,7 @@ static void config_load(void)
     menu.azerty = disks.azerty;
     if (disks.card) dk_config_apply(&disks);
     menu.net_label = disks.net;
+    menu.cfg = cfg_text;
 }
 
 static void config_save(void)
@@ -178,6 +180,34 @@ static void net_poll(void)
     net_copy(net.password, sizeof net.password, disks.wifi_pass);
     neo_net_poll(&net);
     menu.net = neo_net_mounted(&net);
+}
+
+/* Page Réseau validée : réglages pris dans menu.nc, MICROTAN.CFG réécrit (autres lignes gardées), montage relancé.
+ * Sans clé, les réglages valent pour la session seulement. */
+static void net_save(void)
+{
+    static char out[1200];
+    int n = osd_netcfg_merge(&menu.nc, cfg_text, out, sizeof out);
+    if (n < 0 || (size_t)n >= sizeof cfg_text) { mm_message(&menu, true, "MICROTAN.CFG trop long : réseau non enregistré"); return; }
+    net_copy(disks.net, sizeof disks.net, menu.nc.server);
+    net_copy(disks.wifi, sizeof disks.wifi, menu.nc.ssid);
+    net_copy(disks.wifi_pass, sizeof disks.wifi_pass, menu.nc.pass);
+    memcpy(cfg_text, out, (size_t)n);
+    cfg_text[n] = 0;
+    if (!usb_mounted) mm_message(&menu, false, "Réseau pris en compte (aucune clé : non enregistré)");
+    else if (!neo_file_save(NEO_VOL_USB, DK_CONFIG, (const uint8_t *)out, (uint32_t)n)) mm_message(&menu, true, "MICROTAN.CFG : écriture impossible");
+    else mm_message(&menu, false, "Réseau enregistré");
+    if (net_inited) neo_net_retry(&net);
+}
+
+/* Recherche des réseaux Wi-Fi : bloquante, lancée une image après l'affichage de « Recherche… » */
+static void net_scan_service(void)
+{
+    neo_wifi_ap_t ap[NEO_WIFI_AP_MAX];
+    int n = net_inited ? neo_net_scan(&net, ap, NEO_WIFI_AP_MAX) : -1;
+    if (n < 0) osd_netcfg_scan_failed(&menu.nc);
+    else osd_netcfg_set_aps(&menu.nc, ap, n);
+    dirty = true;
 }
 
 /* ---- Cassette (TANEX) : bandes .wav lues en flux sur la clé ou le réseau, enregistrements sur la clé ---- */
@@ -339,6 +369,7 @@ static void action(mm_action a)
         mm_message(&menu, false, disks.azerty ? "Clavier AZERTY (français)" : "Clavier QWERTY (US)");
         config_save();
         break;
+    case MM_ACT_NET_SAVE: net_save(); break;
     case MM_ACT_GAME_FILE: game_file(menu.files[a.file].name); break;
     case MM_ACT_GAME:   osd_visible = false; ui_start_game(a.game); break;
     case MM_ACT_RESET:  osd_visible = false; ui_reset(); break;
@@ -349,17 +380,18 @@ static void action(mm_action a)
 
 /* ---- Dessin : surface cachée, échangée quand le cœur 1 a fini une image ---- */
 
-static void draw(void)
+static bool draw(void)
 {
     static uint32_t frames_at_swap;
-    if (!dirty || !osd_visible) return;
-    if (diag_frames == frames_at_swap) return;  /* le cœur 1 lit peut-être encore la surface cachée */
+    if (!dirty || !osd_visible) return false;
+    if (diag_frames == frames_at_swap) return false;  /* le cœur 1 lit peut-être encore la surface cachée */
     int back = osd_front ^ 1;
     mm_draw(&menu, &osd_surfaces[back]);
     __dmb();
     osd_front = back;
     frames_at_swap = diag_frames;
     dirty = false;
+    return true;
 }
 
 void ui_init(mt_machine *mt, tandos *card, const char *const *games, int ngames)
@@ -395,6 +427,8 @@ void ui_poll(void)
     }
     usb_poll();
     net_poll();
+    static bool scan_shown;                     /* « Recherche… » affiché : la recherche part à l'appel suivant */
+    if (scan_shown && osd_netcfg_scan_pending(&menu.nc)) { scan_shown = false; net_scan_service(); }
     while (menu_key_head != menu_key_tail) {
         int k = menu_keys[menu_key_head % 16];
         menu_key_head++;
@@ -410,5 +444,5 @@ void ui_poll(void)
         static uint32_t last;
         if (diag_frames - last >= 30) { last = diag_frames; dirty = true; }
     }
-    draw();
+    if (draw() && osd_netcfg_scan_pending(&menu.nc)) scan_shown = true;
 }

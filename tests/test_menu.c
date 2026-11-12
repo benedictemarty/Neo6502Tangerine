@@ -145,12 +145,13 @@ static void test_menu_main(void)
     CHECK(mm.cursor == 4);
     mm_key(&mm, MM_KEY_HOME);
     mm_key(&mm, MM_KEY_UP);                                      /* bouclage : dernière entrée */
-    CHECK(mm.cursor == 12);
+    CHECK(mm.cursor == 13);
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESUME);
     mm_key(&mm, MM_KEY_UP);
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESET);
     mm_key(&mm, MM_KEY_UP);
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESCAN);
+    mm_key(&mm, MM_KEY_UP);                                      /* page Réseau (test_menu_net) */
     mm_key(&mm, MM_KEY_UP);                                      /* jeux de la clé et du réseau */
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_NONE && mm.page == MM_PAGE_BROWSE && mm.target == MM_TARGET_GAMES);
     mm_key(&mm, MM_KEY_ESC);
@@ -272,7 +273,8 @@ static void test_menu_keyboard(void)
     mm_open(&mm);
     const char *t = draw();
     CHECK(strstr(t, "Clavier :") && strstr(t, "QWERTY (US)"));
-    mm_key(&mm, MM_KEY_DOWN);                                    /* Jeux, jeux de la clé, puis Clavier */
+    mm_key(&mm, MM_KEY_DOWN);                                    /* Jeux, jeux de la clé, Réseau, puis Clavier */
+    mm_key(&mm, MM_KEY_DOWN);
     mm_key(&mm, MM_KEY_DOWN);
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_KEYBOARD);
     mm.azerty = true;
@@ -375,6 +377,60 @@ static void test_wav(void)
     neo_file_close(&f);
 }
 
+static void type_text(const char *x) { for (; *x; x++) mm_key(&mm, *x); }
+
+/* Page Réseau (osd_netcfg.h du socle) : ouverture, saisie, enregistrement, annulation, recherche */
+static void test_menu_net(void)
+{
+    setup(true);
+    static const char *cfg_old = "# test\nreseau=ancien\nwifi=A\nclavier=azerty\n";
+    mm.cfg = cfg_old;
+    mm_key(&mm, MM_KEY_HOME);
+    mm_key(&mm, MM_KEY_UP);
+    mm_key(&mm, MM_KEY_UP);
+    mm_key(&mm, MM_KEY_UP);
+    mm_key(&mm, MM_KEY_UP);                                 /* resume, reset, rescan, Réseau */
+    mm_key(&mm, MM_KEY_ENTER);
+    CHECK(mm.page == MM_PAGE_NET);
+    CHECK(!strcmp(mm.nc.server, "ancien") && !strcmp(mm.nc.ssid, "A"));
+    const char *t = draw();
+    CHECK(strstr(t, "ancien") != NULL);
+    /* serveur : tout effacer puis saisir ; Entrée passe au Wi-Fi */
+    for (int i = 0; i < 10; i++) mm_key(&mm, MM_KEY_BS);
+    type_text("tnfs.exemple:16384");
+    mm_key(&mm, MM_KEY_ENTER);
+    CHECK(mm.nc.field == OSD_NETCFG_F_SSID);
+    mm_key(&mm, 0x2B | 0x100);                             /* Tab : mot de passe */
+    type_text("mot de passe");                             /* espaces acceptés */
+    mm_key(&mm, MM_KEY_DOWN);
+    CHECK(mm.nc.field == OSD_NETCFG_F_SAVE);
+    mm_action a = mm_key(&mm, MM_KEY_ENTER);
+    CHECK(a.type == MM_ACT_NET_SAVE && mm.page == MM_PAGE_MAIN);
+    static char out[512];
+    CHECK(osd_netcfg_merge(&mm.nc, cfg_old, out, sizeof out) > 0);
+    if (getenv("MM_DEBUG")) printf("%s\n", out);
+    CHECK(strstr(out, "reseau=tnfs.exemple:16384") && strstr(out, "wifi_mdp=mot de passe") && strstr(out, "clavier=azerty"));
+    /* serveur mal formé : pas d'enregistrement, message dans la page */
+    mm.page = MM_PAGE_NET;
+    osd_netcfg_load(&mm.nc, "reseau=a:99999\n");
+    mm_key(&mm, MM_KEY_UP);                                /* champ Enregistrer */
+    a = mm_key(&mm, MM_KEY_ENTER);
+    CHECK(a.type == MM_ACT_NONE && mm.page == MM_PAGE_NET && mm.nc.error != NULL);
+    /* Échap : abandon, retour au menu principal */
+    a = mm_key(&mm, MM_KEY_ESC);
+    CHECK(a.type == MM_ACT_NONE && mm.page == MM_PAGE_MAIN);
+    /* recherche : Entrée sur le champ Wi-Fi la demande */
+    mm.page = MM_PAGE_NET;
+    osd_netcfg_load(&mm.nc, "");
+    mm_key(&mm, MM_KEY_DOWN);
+    mm_key(&mm, MM_KEY_ENTER);
+    CHECK(osd_netcfg_scan_pending(&mm.nc));
+    CHECK(strstr(draw(), "Recherche") != NULL);
+    neo_wifi_ap_t ap[2] = { { "Maison", -40, false }, { "Cafe", -70, true } };
+    osd_netcfg_set_aps(&mm.nc, ap, 2);
+    CHECK(!osd_netcfg_scan_pending(&mm.nc) && mm.nc.listing);
+}
+
 int main(void)
 {
     test_disks();
@@ -385,6 +441,7 @@ int main(void)
     test_menu_tape();
     test_menu_keyboard();
     test_menu_game_files();
+    test_menu_net();
     test_wav();
     printf("---- menu : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

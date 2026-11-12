@@ -6,7 +6,7 @@
 #include <string.h>
 
 /* Entrées de la page principale */
-enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME, IT_TAPE_PLAY, IT_TAPE_REC, IT_KEYBOARD, IT_GAME_FILES };
+enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME, IT_TAPE_PLAY, IT_TAPE_REC, IT_KEYBOARD, IT_GAME_FILES, IT_NET };
 
 typedef struct { int kind, unit; } item;
 
@@ -21,6 +21,7 @@ static int main_items(const mt_menu *m, item *it)
     }
     if (m->ngames) it[n++] = (item){ IT_GAMES, 0 };
     it[n++] = (item){ IT_GAME_FILES, 0 };
+    it[n++] = (item){ IT_NET, 0 };
     if (m->keyboard) it[n++] = (item){ IT_KEYBOARD, 0 };
     it[n++] = (item){ IT_RESCAN, 0 };
     it[n++] = (item){ IT_RESET, 0 };
@@ -183,6 +184,22 @@ static void go_main(mt_menu *m, int cursor)
 mm_action mm_key(mt_menu *m, int key)
 {
     mm_action a = { MM_ACT_NONE, 0, 0, 0 };
+    if (m->page == MM_PAGE_NET) {
+        int k = key == ' ' ? key : osd_key_from_hid(key);       /* osd_key_from_hid écarte l'espace : utile dans un mot de passe */
+        if (k < 0) return a;
+        switch (osd_netcfg_key(&m->nc, k)) {
+        case OSD_NETCFG_SAVE: a.type = MM_ACT_NET_SAVE; /* fallthrough */
+        case OSD_NETCFG_CANCEL: {
+            item it[16];
+            int n = main_items(m, it), cur = 0;
+            for (int i = 0; i < n; i++) if (it[i].kind == IT_NET) cur = i;
+            go_main(m, cur);
+            break;
+        }
+        default: break;
+        }
+        return a;
+    }
     if (is_move(key)) { move(m, key); return a; }
 
     if (m->page == MM_PAGE_BROWSE) {
@@ -276,6 +293,10 @@ mm_action mm_key(mt_menu *m, int key)
         m->cursor = m->nfiles ? 1 : 0;
         m->scroll = 0;
         if (!m->usb && !m->net) mm_message(m, true, "Ni clé USB ni réseau : aucun jeu à proposer");
+        break;
+    case IT_NET:
+        osd_netcfg_load(&m->nc, m->cfg);
+        m->page = MM_PAGE_NET;
         break;
     case IT_GAMES:  m->page = MM_PAGE_GAMES; m->cursor = 0; m->scroll = 0; break;
     case IT_RESCAN: a.type = MM_ACT_RESCAN; break;
@@ -393,22 +414,28 @@ static void draw_main(const mt_menu *m, osd_surface_t *s, bool main_page)
     }
 
     /* Clé USB et réseau */
-    osd_panel_box(s, R0 + 11, RC, 4, RW, OSD_USB_L, "Clé USB et réseau");
+    osd_panel_box(s, R0 + 11, RC, 5, RW, OSD_USB_L, "Clé USB et réseau");
     osd_puts(s, R0 + 12, RC + 3, m->usb ? "Clé montée" : "Aucune clé", OSD_PANEL, -1);
     osd_putc(s, R0 + 13, RC + 3, m->net ? OSD_CHECK : OSD_CROSS, m->net ? OSD_PANEL_OK : OSD_PANEL_DIM);
     if (m->net) snprintf(buf, sizeof buf, "réseau : net: sur %s", m->net_label ? m->net_label : "TNFS");
     else if (m->net_label && *m->net_label) snprintf(buf, sizeof buf, "réseau : absent (%s)", m->net_label);
     else snprintf(buf, sizeof buf, "réseau : absent");
     osd_puts(s, R0 + 13, RC + 5, buf, OSD_PANEL_DIM, RW - 6);
+    {
+        bool sel = main_page && m->cursor == find_item(it, n, IT_NET, 0);
+        osd_panel_item_bar(s, R0 + 14, RC + 1, RW - 2, sel);
+        osd_putc(s, R0 + 14, RC + 3, OSD_TRI_R, osd_panel_acc(sel));
+        osd_puts(s, R0 + 14, RC + 5, "Réseau : serveur TNFS, Wi-Fi", osd_panel_base(sel), -1);
+    }
 
     /* Clavier */
     int ki = find_item(it, n, IT_KEYBOARD, 0);
     if (ki >= 0) {
-        osd_panel_box(s, R0 + 16, RC, 3, RW, 0, "Clavier");
+        osd_panel_box(s, R0 + 17, RC, 3, RW, 0, "Clavier");
         bool sel = main_page && m->cursor == ki;
-        osd_panel_item_bar(s, R0 + 17, RC + 1, RW - 2, sel);
-        osd_puts(s, R0 + 17, RC + 3, "Clavier :", osd_panel_base(sel), -1);
-        osd_puts(s, R0 + 17, RC + 13, m->azerty ? "AZERTY (français)" : "QWERTY (US)", osd_panel_acc(sel), -1);
+        osd_panel_item_bar(s, R0 + 18, RC + 1, RW - 2, sel);
+        osd_puts(s, R0 + 18, RC + 3, "Clavier :", osd_panel_base(sel), -1);
+        osd_puts(s, R0 + 18, RC + 13, m->azerty ? "AZERTY (français)" : "QWERTY (US)", osd_panel_acc(sel), -1);
     }
 
     /* Actions (positions de l'Oric) */
@@ -487,6 +514,7 @@ void mm_draw(const mt_menu *m, osd_surface_t *s)
 
     if (m->page == MM_PAGE_BROWSE) draw_browse(m, s);
     else if (m->page == MM_PAGE_GAMES) draw_games(m, s);
+    else if (m->page == MM_PAGE_NET) osd_netcfg_draw(s, &m->nc, POP_TOP, C0 + 18);
 }
 
 void mm_surface_text(const osd_surface_t *s, char *out)

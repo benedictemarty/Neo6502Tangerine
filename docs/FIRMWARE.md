@@ -108,6 +108,7 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   `uniteN=CHEMIN`, `lectureN=1`, `secteursN=9|10`, `reseau=HÔTE[:PORT]`, `wifi=SSID`, `wifi_mdp=MOT`,
   `clavier=azerty|qwerty` ;
   commentaires et clés inconnues conservés.
+- **Page « Réseau » du menu F1** : serveur TNFS, Wi-Fi (liste des réseaux visibles par le modem, Entrée sur le champ Wi-Fi) et mot de passe, par `osd_netcfg.h` du socle ; enregistrés dans MICROTAN.CFG (`reseau=`, `wifi=`, `wifi_mdp=`), montage relancé aussitôt. **Non essayée sur carte.**
 - **Réseau `net:`** : serveur TNFS par le modem Wi-Fi **Neo6502picowifi** (Pico W) branché sur le hub USB
   (`neo_cdc_serial.c`, `neo_esp_at.h`, `neo_dgram_serial.h`, `neo_tnfs.h` du socle ; port TNFS du modem s'il
   existe, sinon UDP par commandes AT ; voir `docs/RESEAU-NEO6502.md` de reload-emulator). Montage bloquant,

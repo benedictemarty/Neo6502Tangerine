@@ -20,6 +20,7 @@
 #define OSD_ROWS 34
 #endif
 #include "osd/osd.h"
+#include "osd/osd_netcfg.h"
 
 /* Touches : ASCII, plus ces codes (code d'usage HID | 0x100, comme le menu de l'Oric). */
 #define MM_KEY_UP     0x152
@@ -42,7 +43,7 @@
 #define MM_TARGET_GAMES (-2)       /* sélecteur des jeux .m65/.dmp de la clé et du réseau */
 enum { MM_SCAN_DISK, MM_SCAN_WAV, MM_SCAN_GAME };
 
-enum { MM_PAGE_MAIN, MM_PAGE_BROWSE, MM_PAGE_GAMES };
+enum { MM_PAGE_MAIN, MM_PAGE_BROWSE, MM_PAGE_GAMES, MM_PAGE_NET };
 
 enum {
     MM_ACT_NONE,
@@ -59,6 +60,7 @@ enum {
     MM_ACT_TAPE_RECORD, /* bascule l'enregistrement (nouveau fichier sur la clé) */
     MM_ACT_KEYBOARD,    /* bascule QWERTY / AZERTY */
     MM_ACT_GAME_FILE,   /* file : jeu .m65/.dmp à charger */
+    MM_ACT_NET_SAVE,    /* page Réseau validée : la plate-forme écrit les réglages (menu.nc) et relance le montage */
 };
 
 typedef struct {
@@ -77,6 +79,8 @@ typedef struct {
     int         ngames;
     bool        usb, net;           /* clé montée ; volume réseau monté */
     const char *net_label;          /* serveur (affiché) */
+    const char *cfg;                /* texte de MICROTAN.CFG (lu à l'ouverture de la page Réseau ; NULL : vide) */
+    osd_netcfg_t nc;                /* page Réseau (osd_netcfg.h du socle) ; recherche des réseaux : osd_netcfg_scan_pending */
     const char *title;
     bool        keyboard;           /* entrée « clavier » présente (clavier USB) */
     bool        azerty;
