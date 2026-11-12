@@ -185,7 +185,7 @@ mm_action mm_key(mt_menu *m, int key)
 {
     mm_action a = { MM_ACT_NONE, 0, 0, 0 };
     if (m->page == MM_PAGE_NET) {
-        int k = key == ' ' ? key : osd_key_from_hid(key);       /* osd_key_from_hid écarte l'espace : utile dans un mot de passe */
+        int k = osd_key_from_hid(key);
         if (k < 0) return a;
         switch (osd_netcfg_key(&m->nc, k)) {
         case OSD_NETCFG_SAVE: a.type = MM_ACT_NET_SAVE; /* fallthrough */
