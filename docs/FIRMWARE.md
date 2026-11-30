@@ -232,8 +232,17 @@ lectures identiques, ≈ 205 s chacune). Pi de la sonde sous-alimenté pendant t
 | Menu F1, panneau « Cassette » | ✅ ligne « Lecture : vitesse normale » affichée et sélectionnable ; fermeture, BASIC inchangé |
 | Clé USB | montée ; compteurs `hcd_rp2040_data_seq_errors`, `msc_recoveries`, `msc_io_errors` à 0 |
 
-Non essayés : bascule de la vitesse (elle écrit `MICROTAN.CFG` sur la clé), lecture d'une bande `.wav`, chargement
-`.hex`.
+**Vitesse de la cassette et `MICROTAN.CFG`** (première écriture sur la clé ; aucun fichier n'était chargé avant) :
+
+| Essai | Résultat |
+|---|---|
+| Entrée sur « Lecture : vitesse normale » | ✅ « demi-vitesse (K7 d'époque) », message de confirmation, aucune erreur d'écriture |
+| Reset par la sonde | ✅ `bande=demi` relu sur la clé (`cfg_text`), menu sur demi-vitesse |
+| Retour à la vitesse normale, puis reset | ✅ `bande=normale` relu ; `clavier=qwerty` gardé |
+| Compteurs USB | à 0 ; 0 ligne rouge |
+
+La clé porte désormais un `MICROTAN.CFG` de 125 octets (vitesse normale, clavier QWERTY).
+Non essayés : lecture d'une bande `.wav`, chargement `.hex`.
 
 ## Tester sans carte (`make test-cosim`)
 
