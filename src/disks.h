@@ -15,6 +15,7 @@
 
 #define DK_PATH_MAX   64
 #define DK_CONFIG     "MICROTAN.CFG"
+#define DK_CONFIG_MAX 1024          /* tampon de MICROTAN.CFG, zéro final compris */
 
 typedef struct {
     char       path[DK_PATH_MAX];   /* "" : vide */
@@ -48,6 +49,15 @@ bool dk_config_value(const char *text, const char *key, char *out, int n);
 void dk_config_parse(dk_set *d, const char *text);
 /* Texte de configuration : lignes inconnues et commentaires de `old` gardés, clés de dk_set réécrites. */
 int  dk_config_format(const dk_set *d, const char *old, char *out, int n);
+/* Lecture de MICROTAN.CFG sur la clé. Si elle est incomplète, le fichier ne doit pas être réécrit. */
+typedef enum { DK_CFG_OK, DK_CFG_ABSENT, DK_CFG_TOO_LONG, DK_CFG_UNREADABLE } dk_cfg_status;
+/* Lit le fichier dans text[DK_CONFIG_MAX] (toujours terminé). Trop long : seules les lignes entières qui tiennent
+ * sont rendues. Illisible (erreur d'ouverture ou de lecture, octet nul) : texte vide. */
+dk_cfg_status dk_config_load(char *text);
+const char *dk_config_problem(dk_cfg_status s);     /* message à afficher ; NULL : rien à signaler */
+/* Écrit les len octets de out ; false, fichier intact, si la lecture `s` était incomplète ou si le texte ne
+ * pourrait pas être relu en entier ; false aussi si l'écriture échoue. */
+bool dk_config_write(dk_cfg_status s, const char *out, int len);
 /* Applique la configuration aux unités ; une image introuvable reste en attente (pending). */
 void dk_config_apply(dk_set *d);
 /* Réessaie les unités en attente (après le montage de la clé ou du réseau) ; nombre d'insertions réussies. */

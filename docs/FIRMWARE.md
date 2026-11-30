@@ -115,7 +115,10 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
 - **`MICROTAN.CFG`** (racine de la clé, lu au montage, réécrit à chaque changement d'unité, de clavier ou de vitesse de bande) :
   `uniteN=CHEMIN`, `lectureN=1`, `secteursN=9|10`, `reseau=HÔTE[:PORT]`, `wifi=SSID`, `wifi_mdp=MOT`,
   `clavier=azerty|qwerty`, `bande=normale|demi` ;
-  commentaires et clés inconnues conservés.
+  commentaires et clés inconnues conservés. **1 023 octets au plus** (v0.31.3, `dk_config_load`) : au-delà,
+  seules les lignes entières qui tiennent sont lues ; un fichier illisible (erreur d'accès, octet nul, par exemple
+  un enregistrement en UTF-16) ne donne aucun réglage. Dans les deux cas le menu le signale et le fichier **n'est
+  pas réécrit** : les réglages changés au menu valent pour la session. Vérifié sur PC, non essayé sur la carte.
 - **Page « Réseau » du menu F1** : serveur TNFS, Wi-Fi (liste des réseaux visibles par le modem, Entrée sur le champ Wi-Fi) et mot de passe, par `osd_netcfg.h` du socle ; enregistrés dans MICROTAN.CFG (`reseau=`, `wifi=`, `wifi_mdp=`), montage relancé aussitôt. La recherche des
   réseaux ne bloque pas (`neo_net_scan_start` puis `neo_net_scan_poll` à chaque image, `net_scan_service` de
   `pico/ui.c`) ; Échap l'annule à l'écran. Limite : une nouvelle recherche demandée avant la fin de la précédente

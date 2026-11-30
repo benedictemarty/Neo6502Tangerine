@@ -130,6 +130,87 @@ static void test_config(void)
     CHECK(!strcmp(again.unit[0].path, "MAITRE.IMG") && again.unit[0].ro && !strcmp(again.unit[3].path, "net:/JEUX.IMG"));
 }
 
+static bool fail_read(void *h, uint32_t offset, uint8_t *buf, uint32_t len)
+{
+    (void)h; (void)offset; (void)buf; (void)len;
+    return false;
+}
+
+static void *fail_open(void *vol, const char *path, int mode, uint32_t *size)
+{
+    (void)vol; (void)path; (void)mode; (void)size;
+    return NULL;
+}
+
+/* MICROTAN.CFG qui ne peut pas être lu en entier : signalé, et jamais réécrit. */
+static void test_config_limits(void)
+{
+    static uint8_t data[3000], before[3000];
+    static neo_mem_file_t file[] = { { "MICROTAN.CFG", data, 0, sizeof data } };
+    static neo_mem_volume_t vol = { file, 1 };
+    static neo_mem_volume_t empty = { file, 0 };
+    char text[DK_CONFIG_MAX];
+
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_mem_ops, &empty);
+    CHECK(dk_config_load(text) == DK_CFG_ABSENT && !text[0] && !dk_config_problem(DK_CFG_ABSENT));
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_mem_ops, &vol);
+
+    /* 1 023 octets : le plus long fichier accepté */
+    memset(data, '#', sizeof data);
+    memcpy(data, "bande=demi\n", 11);
+    file[0].size = DK_CONFIG_MAX - 1;
+    CHECK(dk_config_load(text) == DK_CFG_OK && strlen(text) == DK_CONFIG_MAX - 1 && !dk_config_problem(DK_CFG_OK));
+    CHECK(dk_config_write(DK_CFG_OK, "clavier=azerty\n", 15) && file[0].size == 15 && !memcmp(data, "clavier=azerty\n", 15));
+    CHECK(dk_config_write(DK_CFG_ABSENT, "bande=demi\n", 11) && file[0].size == 11);
+
+    /* 1 024 octets et plus : seules les lignes entières qui tiennent, fichier intact */
+    memset(data, '#', sizeof data);
+    memcpy(data, "bande=demi\nclavier=azerty\n", 26);
+    memcpy(data + 1010, "\nunite0=LONGNOM.IMG\n", 21);        /* ligne à cheval sur la limite */
+    file[0].size = DK_CONFIG_MAX;
+    memcpy(before, data, sizeof data);
+    dk_cfg_status st = dk_config_load(text);
+    CHECK(st == DK_CFG_TOO_LONG && strlen(text) == 1011 && text[1010] == '\n' && !strstr(text, "unite0"));
+    dk_config_parse(&dk, text);
+    CHECK(dk.tape_half && dk.azerty && !dk.unit[0].path[0]);
+    CHECK(dk_config_problem(st) && strstr(dk_config_problem(st), "1 023") && strlen(dk_config_problem(st)) < 94);
+    CHECK(!dk_config_write(st, "bande=normale\n", 14));
+    CHECK(file[0].size == DK_CONFIG_MAX && !memcmp(before, data, sizeof data));
+    file[0].size = sizeof data;
+    CHECK(dk_config_load(text) == DK_CFG_TOO_LONG);
+    memset(data, 'x', sizeof data);                             /* aucune fin de ligne */
+    CHECK(dk_config_load(text) == DK_CFG_TOO_LONG && !text[0]);
+
+    /* Octet nul (fichier en UTF-16, secteur abîmé) : illisible */
+    memcpy(data, "bande=demi\n\0clavier=azerty\n", 27);
+    file[0].size = 27;
+    st = dk_config_load(text);
+    CHECK(st == DK_CFG_UNREADABLE && !text[0] && dk_config_problem(st));
+    CHECK(!dk_config_write(st, "bande=normale\n", 14) && file[0].size == 27);
+
+    /* Erreur de lecture, ou d'ouverture d'un fichier présent : illisible, jamais pris pour absent */
+    static neo_storage_ops_t bad;
+    bad = neo_storage_mem_ops;
+    bad.read = fail_read;
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &bad, &vol);
+    CHECK(dk_config_load(text) == DK_CFG_UNREADABLE && !text[0]);
+    bad = neo_storage_mem_ops;
+    bad.open = fail_open;
+    CHECK(dk_config_load(text) == DK_CFG_UNREADABLE);
+    file[0].name = "microtan.cfg";                              /* FAT : casse indifférente */
+    CHECK(dk_config_load(text) == DK_CFG_UNREADABLE);
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &bad, &empty);
+    CHECK(dk_config_load(text) == DK_CFG_ABSENT);
+    file[0].name = "MICROTAN.CFG";
+
+    /* Texte à écrire trop long pour être relu : refusé */
+    neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_mem_ops, &vol);
+    static char big[DK_CONFIG_MAX + 1];
+    memset(big, '#', DK_CONFIG_MAX);
+    CHECK(!dk_config_write(DK_CFG_OK, big, DK_CONFIG_MAX) && file[0].size == 27);
+    CHECK(!dk_config_write(DK_CFG_OK, big, -1));
+}
+
 static void test_menu_main(void)
 {
     setup(true);
@@ -476,6 +557,7 @@ int main(void)
 {
     test_disks();
     test_config();
+    test_config_limits();
     test_menu_main();
     test_menu_browse();
     test_menu_many_files();

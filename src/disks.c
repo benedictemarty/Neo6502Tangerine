@@ -160,6 +160,45 @@ int dk_config_format(const dk_set *d, const char *old, char *out, int n)
     return len;
 }
 
+static bool find_config(const neo_dirent_t *e, void *user)
+{
+    if (strlen(e->name) != sizeof DK_CONFIG - 1 || !neo_name_has_ext(e->name, "microtan.cfg")) return true;
+    *(bool *)user = true;
+    return false;
+}
+
+dk_cfg_status dk_config_load(char *text)
+{
+    neo_file_t f;
+    text[0] = 0;
+    if (!neo_file_open(&f, NEO_VOL_USB, DK_CONFIG, NEO_READ)) {
+        bool present = false;                       /* présent mais impossible à ouvrir : pas « absent » */
+        neo_storage_list(NEO_VOL_USB, "/", find_config, &present);
+        return present ? DK_CFG_UNREADABLE : DK_CFG_ABSENT;
+    }
+    bool cut = f.size >= DK_CONFIG_MAX;
+    uint32_t n = cut ? DK_CONFIG_MAX - 1 : f.size;
+    bool ok = neo_file_read(&f, 0, (uint8_t *)text, n);
+    neo_file_close(&f);
+    if (!ok || memchr(text, 0, n)) { text[0] = 0; return DK_CFG_UNREADABLE; }
+    if (cut) while (n && text[n - 1] != '\n') n--;
+    text[n] = 0;
+    return cut ? DK_CFG_TOO_LONG : DK_CFG_OK;
+}
+
+const char *dk_config_problem(dk_cfg_status s)
+{
+    if (s == DK_CFG_TOO_LONG) return "MICROTAN.CFG de plus de 1 023 octets : fin ignorée, fichier non réécrit";
+    if (s == DK_CFG_UNREADABLE) return "MICROTAN.CFG illisible : réglages non lus, fichier non réécrit";
+    return NULL;
+}
+
+bool dk_config_write(dk_cfg_status s, const char *out, int len)
+{
+    if (dk_config_problem(s) || len < 0 || len >= DK_CONFIG_MAX) return false;
+    return neo_file_save(NEO_VOL_USB, DK_CONFIG, (const uint8_t *)out, (uint32_t)len);
+}
+
 void dk_config_apply(dk_set *d)
 {
     for (int i = 0; i < TD_UNITS; i++) {

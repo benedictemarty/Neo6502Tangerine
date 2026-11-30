@@ -75,13 +75,12 @@ static void tape_speed(bool half);    /* cassette, plus bas */
 
 /* ---- MICROTAN.CFG (clé USB) ---- */
 
-static char cfg_text[1024];
+static char cfg_text[DK_CONFIG_MAX];
+static dk_cfg_status cfg_status = DK_CFG_ABSENT;
 
 static void config_load(void)
 {
-    uint32_t n = 0;
-    if (!neo_file_load(NEO_VOL_USB, DK_CONFIG, (uint8_t *)cfg_text, sizeof cfg_text - 1, &n, false)) n = 0;
-    cfg_text[n] = 0;
+    cfg_status = dk_config_load(cfg_text);
     dk_config_parse(&disks, cfg_text);
     hk_set_layout(disks.azerty ? HK_AZERTY : HK_QWERTY);
     menu.azerty = disks.azerty;
@@ -95,9 +94,10 @@ static void config_save(void)
 {
     static char out[1200];
     if (!usb_mounted) return;
+    if (dk_config_problem(cfg_status)) { mm_message(&menu, true, dk_config_problem(cfg_status)); return; }
     int n = dk_config_format(&disks, cfg_text, out, sizeof out);
     if (n < 0 || (size_t)n >= sizeof cfg_text) { mm_message(&menu, true, "MICROTAN.CFG trop long : non enregistré"); return; }
-    if (!neo_file_save(NEO_VOL_USB, DK_CONFIG, (const uint8_t *)out, (uint32_t)n)) {
+    if (!dk_config_write(cfg_status, out, n)) {
         mm_message(&menu, true, "MICROTAN.CFG : écriture impossible");
         return;
     }
@@ -115,7 +115,8 @@ static void usb_poll(void)
         neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_fatfs_ops, "");
         config_load();
         printf("Clé USB montée\n");
-        mm_message(&menu, false, "Clé USB montée");
+        const char *problem = dk_config_problem(cfg_status);
+        mm_message(&menu, problem != NULL, problem ? problem : "Clé USB montée");
         dirty = true;
     } else if (!msc_inquiry_complete && usb_mounted) {
         usb_mounted = false;
@@ -192,14 +193,19 @@ static void net_save(void)
 {
     static char out[1200];
     int n = osd_netcfg_merge(&menu.nc, cfg_text, out, sizeof out);
-    if (n < 0 || (size_t)n >= sizeof cfg_text) { mm_message(&menu, true, "MICROTAN.CFG trop long : réseau non enregistré"); return; }
+    bool fits = n >= 0 && (size_t)n < sizeof cfg_text;
+    const char *problem = dk_config_problem(cfg_status);        /* fichier à ne pas réécrire */
+    if (!fits && !problem) { mm_message(&menu, true, "MICROTAN.CFG trop long : réseau non enregistré"); return; }
     net_copy(disks.net, sizeof disks.net, menu.nc.server);
     net_copy(disks.wifi, sizeof disks.wifi, menu.nc.ssid);
     net_copy(disks.wifi_pass, sizeof disks.wifi_pass, menu.nc.pass);
-    memcpy(cfg_text, out, (size_t)n);
-    cfg_text[n] = 0;
+    if (fits) {
+        memcpy(cfg_text, out, (size_t)n);
+        cfg_text[n] = 0;
+    }
     if (!usb_mounted) mm_message(&menu, false, "Réseau pris en compte (aucune clé : non enregistré)");
-    else if (!neo_file_save(NEO_VOL_USB, DK_CONFIG, (const uint8_t *)out, (uint32_t)n)) mm_message(&menu, true, "MICROTAN.CFG : écriture impossible");
+    else if (problem) mm_message(&menu, true, problem);
+    else if (!dk_config_write(cfg_status, out, n)) mm_message(&menu, true, "MICROTAN.CFG : écriture impossible");
     else mm_message(&menu, false, "Réseau enregistré");
     if (net_inited) neo_net_retry(&net);
 }
