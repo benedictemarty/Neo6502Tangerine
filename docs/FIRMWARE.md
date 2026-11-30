@@ -185,6 +185,23 @@ rouges cumulées), 960 × 544 à 60 Hz, budget ≈ 59 µs par tampon :
 - Sonde : depuis v0.25.0, la file de touches du menu (`menu_key_head`…) a un nom distinct de celle du
   Microtan (`key_head`…) ; avant, `carte.py taper` écrivait dans celle du menu.
 
+## Essais sur la carte du 2026-11-30 (v0.29.0, sonde distante RP3Sonde)
+
+Firmware de base (TANEX + son) flashé à 200 kHz par la sonde Raspberry Pi 3, vérifié (`program … verify`).
+Contrôle par SWD avec les fonctions de `tools/carte.py`, adressées au port Tcl de la sonde :
+
+| Essai | Résultat |
+|---|---|
+| Démarrage après reset par la sonde | ✅ les 2 cœurs `running`, bannière `TANBUG` |
+| Frappe injectée dans la file → IRQ → TANBUG, BASIC : `GE2ED`, RETURN ×2, `PRINT 6*7` | ✅ `7167 BYTES FREE`, `MICROTAN BASIC`, ` 42` |
+| Vidéo (au repos, puis sous BASIC) | ligne la plus longue 22,5 µs ; 0 ligne rouge sur chaque mesure de 10 s et en cumul |
+| Clé USB | détectée (`usb_mounted`, adresse 1) ; **aucune lecture de fichier vérifiée** |
+| Compteurs `hcd_rp2040_data_seq_errors`, `msc_recoveries`, `msc_io_errors` | 0 |
+
+Un RETURN envoyé avant que l'invite suivante de BASIC soit affichée est sans effet : attendre quelques secondes
+entre deux envois. Non essayés : démarrage à froid, image à l'écran, son, clavier USB physique, menu F1, accès aux
+fichiers de la clé, TANDOS, cassette, réseau.
+
 ## Tester sans carte (`make test-cosim`)
 
 `build/mt_cosim` exécute `microtan.elf` sur libemul (émulateur RP2040, `~/loci/emul`) face au 65C02 de
