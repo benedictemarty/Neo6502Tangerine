@@ -2,13 +2,13 @@
 
 Projet d'émulation du **Tangerine Microtan 65** pour le Neo6502.
 
-**État (v0.31.0)** :
+**État (v0.31.1)** :
 
 - **Essayé sur la carte Olimex Neo6502** : le vrai W65C02 exécute TANBUG, le BASIC Microsoft de TANEX et les jeux
   du menu F1, clavier USB (jusqu'à v0.9.x) ; HDMI 960 × 544, son (carte Bulldog), Colour VDU (variante
   `make firmware-vdu`) et affichage du menu F1 (v0.24.0 / v0.25.0).
-  La v0.29.0 démarre sur la carte : TANBUG, BASIC (frappe injectée par la sonde), aucune ligne rouge, menu F1
-  et lecture de la clé USB (2026-11-30).
+  La v0.29.0 puis la v0.31.0 démarrent sur la carte : TANBUG, BASIC (frappe injectée par la sonde), aucune ligne
+  rouge, menu F1 (2026-11-30) ; lecture de la clé USB essayée en v0.29.0.
 - **Testé sur PC ou en co-simulation, pas encore sur la carte** : disquettes TANDOS (`.img`, WD1793), images et jeux
   sur clé USB ou serveur TNFS `net:` (modem Wi-Fi), cassette, page « Réseau » du menu F1.
 

@@ -219,6 +219,22 @@ Une lecture de la surface prise pendant un rafraîchissement peut être incohér
 Non essayés : démarrage à froid, image à l'écran, son, clavier USB physique, chargement réussi d'un fichier de la
 clé, écriture sur la clé, TANDOS, cassette, réseau.
 
+## Essais sur la carte du 2026-11-30 (v0.31.0, sonde distante)
+
+Firmware de base flashé à 200 kHz par la sonde, vérifié (53,8 s), après sauvegarde des 2 Mio de flash (deux
+lectures identiques, ≈ 205 s chacune). Pi de la sonde sous-alimenté pendant toute l'opération.
+
+| Essai | Résultat |
+|---|---|
+| Après reset (F12 injecté) | ✅ les 2 cœurs `running`, bannière `TANBUG` |
+| BASIC : `GE2ED`, RETURN ×2, `PRINT 6*7` | ✅ `7167 BYTES FREE`, ` 42` |
+| Vidéo | 60,1 images/s ; 22,5 µs au plus sous BASIC, 46,3 µs menu affiché ; 0 ligne rouge |
+| Menu F1, panneau « Cassette » | ✅ ligne « Lecture : vitesse normale » affichée et sélectionnable ; fermeture, BASIC inchangé |
+| Clé USB | montée ; compteurs `hcd_rp2040_data_seq_errors`, `msc_recoveries`, `msc_io_errors` à 0 |
+
+Non essayés : bascule de la vitesse (elle écrit `MICROTAN.CFG` sur la clé), lecture d'une bande `.wav`, chargement
+`.hex`.
+
 ## Tester sans carte (`make test-cosim`)
 
 `build/mt_cosim` exécute `microtan.elf` sur libemul (émulateur RP2040, `~/loci/emul`) face au 65C02 de
