@@ -56,7 +56,7 @@ bool wv_sample(void *ctx, uint32_t index, int16_t *sample)
         if (!r->read(r->ctx, r->data + index * r->frame, raw, n * r->frame)) { r->failed = true; return false; }
         for (uint32_t i = 0; i < n; i++) {
             const uint8_t *p = raw + i * r->frame;
-            r->buf[i] = r->bits == 8 ? (int16_t)((p[0] - 128) << 8) : (int16_t)le(p, 2);
+            r->buf[i] = r->bits == 8 ? (int16_t)((p[0] - 128) * 256) : (int16_t)le(p, 2);
         }
         r->buf_first = index;
         r->buf_n = n;

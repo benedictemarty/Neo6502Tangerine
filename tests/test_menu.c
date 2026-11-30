@@ -284,6 +284,24 @@ static void test_menu_keyboard(void)
     CHECK(strstr(t, "AZERTY (fran") != NULL);
 }
 
+/* Toutes les entrées présentes (variante Colour VDU avec cassette, clavier et jeux). */
+static void test_menu_full(void)
+{
+    setup(false);
+    mm.tape = true;
+    mm.tape_name = "";
+    mm.rec_name = "";
+    mm.keyboard = true;
+    mm_open(&mm);
+    mm_key(&mm, MM_KEY_END);
+    CHECK(mm.cursor == 16);                                      /* 8 unités et 9 autres entrées */
+    const char *t = draw();
+    CHECK(strstr(t, "Disquettes TANDOS") && strstr(t, "Cassette") && strstr(t, "Clavier :") && strstr(t, "Reprendre"));
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESUME);
+    mm_key(&mm, MM_KEY_UP);
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESET);
+}
+
 static void test_menu_game_files(void)
 {
     static uint8_t g[16];
@@ -442,6 +460,7 @@ int main(void)
     test_menu_many_files();
     test_menu_tape();
     test_menu_keyboard();
+    test_menu_full();
     test_menu_game_files();
     test_menu_net();
     test_wav();

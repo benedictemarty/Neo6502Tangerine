@@ -1,5 +1,7 @@
 CC      ?= cc
 CFLAGS  ?= -std=c11 -Wall -Wextra -Werror -O2
+# Tests unitaires : un débordement de mémoire ou un comportement indéfini arrête le test.
+SANITIZE ?= -g -fsanitize=address,undefined -fno-sanitize-recover=all
 # Cœur 65C02 validé SingleStepTests, lié depuis Phosphoneo (EUPL-1.2, même auteur).
 PHOSPHONEO ?= $(HOME)/Projets/Phosphoneo
 # Émulateur RP2040 (libemul) pour la co-simulation du firmware.
@@ -39,7 +41,7 @@ socle: $(SOCLE)/SOCLE
 
 $(BUILD)/test_core: tests/test_core.c $(CORE_DEP) src/snapshot.c src/snapshot.h src/hexfile.c src/hexfile.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_core.c $(CORE_SRC) src/snapshot.c src/hexfile.c
+	$(CC) $(CFLAGS) $(SANITIZE) $(CORE_INC) -o $@ tests/test_core.c $(CORE_SRC) src/snapshot.c src/hexfile.c
 
 $(BUILD)/mt_host: host/mt_host.c $(CORE_DEP) $(MENU_DEP) src/snapshot.c src/snapshot.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
 	@mkdir -p $(BUILD)
@@ -62,35 +64,35 @@ $(BUILD)/tnfsd/bin/tnfsd:
 
 $(BUILD)/test_via: tests/test_via.c $(CORE_DEP)
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_via.c $(CORE_SRC)
+	$(CC) $(CFLAGS) $(SANITIZE) $(CORE_INC) -o $@ tests/test_via.c $(CORE_SRC)
 
 test-via: $(BUILD)/test_via
 	./$(BUILD)/test_via
 
 $(BUILD)/test_teletext: tests/test_teletext.c src/teletext.c src/teletext.h src/mpvdu.c src/mpvdu.h $(SOCLE)/SOCLE
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_teletext.c src/teletext.c src/mpvdu.c
+	$(CC) $(CFLAGS) $(SANITIZE) $(CORE_INC) -o $@ tests/test_teletext.c src/teletext.c src/mpvdu.c
 
 test-teletext: $(BUILD)/test_teletext
 	./$(BUILD)/test_teletext
 
 $(BUILD)/test_menu: tests/test_menu.c $(MENU_DEP) $(CORE_DEP)
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_menu.c $(MENU_SRC) $(CORE_SRC)
+	$(CC) $(CFLAGS) $(SANITIZE) $(CORE_INC) -o $@ tests/test_menu.c $(MENU_SRC) $(CORE_SRC)
 
 test-menu: $(BUILD)/test_menu
 	./$(BUILD)/test_menu
 
 $(BUILD)/test_hid_keys: tests/test_hid_keys.c src/hid_keys.c src/hid_keys.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ tests/test_hid_keys.c src/hid_keys.c
+	$(CC) $(CFLAGS) $(SANITIZE) -o $@ tests/test_hid_keys.c src/hid_keys.c
 
 test-hid: $(BUILD)/test_hid_keys
 	./$(BUILD)/test_hid_keys
 
 $(BUILD)/test_scale: tests/test_scale.c src/scale.c src/scale.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) -o $@ tests/test_scale.c src/scale.c
+	$(CC) $(CFLAGS) $(SANITIZE) -o $@ tests/test_scale.c src/scale.c
 
 test-scale: $(BUILD)/test_scale
 	./$(BUILD)/test_scale

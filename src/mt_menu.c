@@ -6,7 +6,8 @@
 #include <string.h>
 
 /* Entrées de la page principale */
-enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME, IT_TAPE_PLAY, IT_TAPE_REC, IT_KEYBOARD, IT_GAME_FILES, IT_NET };
+enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME, IT_TAPE_PLAY, IT_TAPE_REC, IT_KEYBOARD, IT_GAME_FILES, IT_NET, IT_KINDS };
+#define IT_MAX (TD_UNITS + IT_KINDS - 1)     /* une par unité, plus une de chaque autre genre */
 
 typedef struct { int kind, unit; } item;
 
@@ -38,7 +39,7 @@ void mm_init(mt_menu *m)
 void mm_open(mt_menu *m)
 {
     m->page = MM_PAGE_MAIN;
-    item it[16];
+    item it[IT_MAX];
     int n = main_items(m, it);
     if (m->cursor >= n) m->cursor = 0;
 }
@@ -128,7 +129,7 @@ static int list_len(const mt_menu *m)
 {
     if (m->page == MM_PAGE_BROWSE) return m->nfiles + 1;      /* + « éjecter » */
     if (m->page == MM_PAGE_GAMES) return m->ngames;
-    item it[16];
+    item it[IT_MAX];
     return main_items(m, it);
 }
 
@@ -165,7 +166,7 @@ static bool is_move(int key)
 static int back_cursor(const mt_menu *m)
 {
     if (m->target >= 0) return m->target;
-    item it[16];
+    item it[IT_MAX];
     int n = main_items(m, it);
     for (int i = 0; i < n; i++)
         if ((m->target == MM_TARGET_TAPE && it[i].kind == IT_TAPE_PLAY) ||
@@ -190,7 +191,7 @@ mm_action mm_key(mt_menu *m, int key)
         switch (osd_netcfg_key(&m->nc, k)) {
         case OSD_NETCFG_SAVE: a.type = MM_ACT_NET_SAVE; /* fallthrough */
         case OSD_NETCFG_CANCEL: {
-            item it[16];
+            item it[IT_MAX];
             int n = main_items(m, it), cur = 0;
             for (int i = 0; i < n; i++) if (it[i].kind == IT_NET) cur = i;
             go_main(m, cur);
@@ -234,7 +235,7 @@ mm_action mm_key(mt_menu *m, int key)
 
     if (m->page == MM_PAGE_GAMES) {
         if (key == MM_KEY_ESC || key == MM_KEY_LEFT || key == MM_KEY_BS) {
-            item it[16];
+            item it[IT_MAX];
             int n = main_items(m, it), c = 0;
             for (int i = 0; i < n; i++) if (it[i].kind == IT_GAMES) c = i;
             go_main(m, c);
@@ -246,7 +247,7 @@ mm_action mm_key(mt_menu *m, int key)
         return a;
     }
 
-    item it[16];
+    item it[IT_MAX];
     int n = main_items(m, it);
     if (m->cursor >= n) m->cursor = 0;
     item cur = it[m->cursor];
@@ -363,7 +364,7 @@ static void draw_units(const mt_menu *m, osd_surface_t *s, const item *it, int n
 
 static void draw_main(const mt_menu *m, osd_surface_t *s, bool main_page)
 {
-    item it[16];
+    item it[IT_MAX];
     int n = main_items(m, it);
     char buf[96];
     draw_units(m, s, it, n, main_page);
