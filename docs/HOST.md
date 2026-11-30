@@ -19,6 +19,7 @@ make host
 | `--colour-vdu` | Colour VDU de Mousepacket (`$A000-$A7FF`, MC6845 en `$A7F0`/`$A7F1`) : TANBUG V3B y affiche « TANBUG V3B » en 64 colonnes |
 | `--tape-in F` | cassette : WAV PCM 8/16 bits lu sur CB2 de la VIA n° 1 (exige `--tanex`) ; voir docs/CASSETTE.md |
 | `--tap F` | cassette rapide : `.TAP` (format de Geoff MacDonald) chargé directement en RAM, sans lancement ; `tools/wav2tap.py` en fabrique à partir d'un WAV d'XBUG |
+| `--hex F` | listing `.HEX` annoté (blocs entre accolades, pas de l'Intel HEX) chargé en RAM, sans lancement ; voir docs/CASSETTE.md |
 | `--tape-at C` | départ de la bande au cycle `C` (défaut 0) |
 | `--tape-out F` | enregistre la sortie cassette (PB7) en WAV 16 bits 44 100 Hz (`D<début>,<fin>,<nom>` d'XBUG) |
 | `--tandos F` | carte TANDOS avec la ROM `F` (4 Ko, défaut `roms/tandos.rom` si `--disk` seul) ; exige TANBUG V3B pour être vue |

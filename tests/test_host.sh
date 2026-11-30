@@ -115,6 +115,70 @@ sys.exit(0 if k[18]+k[19]>1000 and k[36]+k[37]>100 else 1)"
     "$HOST" --tanex "$TANEX" --tap "$TMP/k7.tap" --cycles 10 --dump-ram "$TMP/k7t.bin" 2>"$TMP/k7t.err"
     check "--tap : chargement direct en \$0400-\$040F (nom et bornes affichés)" bash -c "grep -q 'TEST  .A' '$TMP/k7t.err' && grep -q '0400-040F' '$TMP/k7t.err' && cmp -s <(tail -c 16 '$TMP/k7.tap') <(tail -c +1025 '$TMP/k7t.bin' | head -c 16)"
     check "--tap : fichier incohérent refusé" bash -c "head -c 20 '$TMP/k7.tap' > '$TMP/bad.tap'; ! '$HOST' --tanex '$TANEX' --tap '$TMP/bad.tap' --cycles 10 2>/dev/null"
+    # Enregistrements d'époque : parasites avant l'amorce, tonalités au double (horloge 1,5 MHz).
+    python3 - "$TMP/k7c.wav" "$TMP/parasite.wav" "$TMP/double.wav" <<'PY'
+import struct, sys, random
+d = open(sys.argv[1], 'rb').read()
+random.seed(1)
+bruit = []
+for _ in range(60):
+    bruit += [random.choice((-20000, 20000))] * random.randint(5, 300)
+corps = struct.pack('<%dh' % len(bruit), *bruit) + d[44:]
+tete = d[:4] + struct.pack('<I', 36 + len(corps)) + d[8:40] + struct.pack('<I', len(corps))
+open(sys.argv[2], 'wb').write(tete + corps)
+rapide = tete[:24] + struct.pack('<II', 88200, 176400) + tete[32:]
+open(sys.argv[3], 'wb').write(rapide + corps)
+PY
+    check "wav2tap : parasites avant l'amorce ignorés" bash -c "python3 '$ROOT/tools/wav2tap.py' '$TMP/parasite.wav' '$TMP/p.tap' | grep -q 'horloge 750000' && cmp -s '$TMP/p.tap' '$TMP/k7c.tap'"
+    check "wav2tap : tonalités au double reconnues (horloge 1 500 000)" bash -c "python3 '$ROOT/tools/wav2tap.py' '$TMP/double.wav' '$TMP/d.tap' | grep -q 'horloge 1500000' && cmp -s '$TMP/d.tap' '$TMP/k7c.tap'"
+    check "wav2tap : --clock imposée respectée" bash -c "! python3 '$ROOT/tools/wav2tap.py' '$TMP/double.wav' '$TMP/n.tap' --clock 750000"
+    # Listing .HEX annoté.
+    printf 'essai\r\nG40\r\n{\r\n0040 A9 21\t\tlda #"!"\r\n0042 8D 00 02\r\n0045 4C 45 00\r\n}\r\n{\r\n0041 41\r\n}\r\n' > "$TMP/e.hex"
+    "$HOST" --tanex "$TANEX" --hex "$TMP/e.hex" --cycles 4000000 --type-at '2000000:G40\n' --screen-text "$TMP/e.txt" 2>"$TMP/e.err"
+    check "--hex : chargé, correctif appliqué, lancé par G40" bash -c "grep -q '9 octets chargés en 0040-0047' '$TMP/e.err' && head -1 '$TMP/e.txt' | grep -q '^A'"
+    printf '{\n0040 A9\n' > "$TMP/bad.hex"
+    check "--hex : bloc non fermé refusé" bash -c "! '$HOST' --tanex '$TANEX' --hex '$TMP/bad.hex' --cycles 10 2>'$TMP/bad.err' && grep -q 'bloc non fermé' '$TMP/bad.err'"
+    # Collection de references/oriclib-microtan (non versionnée) : cassette de 1980 et listings TOSEC.
+    COLL="$ROOT/references/oriclib-microtan"
+    BANDE="$COLL/disks/space-invaders-tangerine-microtan-65"
+    if [ -d "$BANDE" ]; then
+        python3 "$ROOT/tools/wav2tap.py" "$BANDE/Face A.wav" "$TMP/fa.tap" >"$TMP/fa.out" 2>&1
+        python3 "$ROOT/tools/wav2tap.py" "$BANDE/Face B.wav" "$TMP/fb.tap" >/dev/null 2>&1
+        check "cassette de 1980 : Face A décodée (SPACE .A, 0400-0C50, 1,5 MHz)" grep -q 'SPACE .A » \$0400-\$0C50 (2129 octets, CUTS, horloge 1500000' "$TMP/fa.out"
+        check "cassette de 1980 : Face B identique à Face A" cmp -s "$TMP/fa.tap" "$TMP/fb.tap"
+        "$HOST" --tanex "$TANEX" --tap "$TMP/fa.tap" --cycles 40000000 --type-at '2000000:G400\n' --screen-text "$TMP/inv.txt" 2>/dev/null
+        check "cassette de 1980 : le jeu démarre (PRESS G KEY)" grep -q 'PRESS  "G" KEY' "$TMP/inv.txt"
+        python3 - "$BANDE/Face A.wav" "$TMP/demi.wav" <<'PY'
+import struct, sys
+d = bytearray(open(sys.argv[1], 'rb').read())
+d[24:32] = struct.pack('<II', 22050, 44100)
+open(sys.argv[2], 'wb').write(d)
+PY
+        "$HOST" --tanex "$TANEX" --cycles 190000000 --type-at '1500000:C\n' --type-at '1800000:F,SPACE\n' --tape-in "$TMP/demi.wav" \
+            --tape-at 1900000 --dump-ram "$TMP/demi.ram" --screen-text "$TMP/demi.txt"
+        check "cassette de 1980 : F,SPACE à demi-vitesse charge les 2 129 octets" bash -c "grep -q '^SPACE .A  0400' '$TMP/demi.txt' && cmp -s <(tail -c +13 '$TMP/fa.tap') <(tail -c +1025 '$TMP/demi.ram' | head -c 2129)"
+    else
+        echo "SKIP  cassette de 1980 ($BANDE absente)"
+    fi
+    if [ -d "$COLL/hex" ]; then
+        n=0; ok=0
+        for h in "$COLL"/hex/*.hex; do
+            n=$((n+1))
+            "$HOST" --tanex "$TANEX" --hex "$h" --cycles 10 2>/dev/null && ok=$((ok+1))
+        done
+        check "listings TOSEC : $ok/$n chargés" test "$n" -eq 18 -a "$ok" -eq 18
+        jeu() {     # fichier commande texte-attendu description
+            "$HOST" --tanex "$TANEX" --hex "$COLL/hex/$1" --cycles 6000000 --type-at "2000000:$2\n" --screen-text "$TMP/jeu.txt" 2>/dev/null
+            check "$4" grep -qF "$3" "$TMP/jeu.txt"
+        }
+        jeu 'Air Attack (1980)(Brown, David A.).hex' G420 '0000            0000' "listing .HEX : Air Attack démarre (scores)"
+        jeu 'Breakout (19xx)(-).hex' G420 'VERSION 1 OR 2?' "listing .HEX : Breakout démarre"
+        jeu "Conways's Game of Life (19xx)(-).hex" G4A3 ' + ' "listing .HEX : Life démarre (curseur de saisie)"
+        jeu 'Shootdown (19xx)(-).hex' G45 '*  *  *  *' "listing .HEX : Shootdown démarre"
+        jeu 'Tangerine Face Invaders (1981)(Brown, David A.).hex' G400 'FACE  INVADERS' "listing .HEX : Face Invaders démarre"
+    else
+        echo "SKIP  listings TOSEC ($COLL/hex absent)"
+    fi
     check "cassette : sans TANEX refusée" bash -c "! '$HOST' --tape-out '$TMP/x.wav' --cycles 10 2>/dev/null"
     check "cassette : WAV invalide refusé" bash -c "! '$HOST' --tanex '$TANEX' --tape-in '$ROOT/roms/mt65/charset.rom' --cycles 10 2>/dev/null"
     MASTER="$ROOT/references/microtan65/disks/tandos_master.img"

@@ -63,7 +63,7 @@ static bool has_ext(const char *name, const char *ext)
 
 static bool is_wanted(const char *name, int kind)
 {
-    if (kind == MM_SCAN_WAV) return has_ext(name, "wav") || has_ext(name, "tap");
+    if (kind == MM_SCAN_WAV) return has_ext(name, "wav") || has_ext(name, "tap") || has_ext(name, "hex");
     if (kind == MM_SCAN_GAME) return has_ext(name, "m65") || has_ext(name, "dmp");
     return has_ext(name, "img") || has_ext(name, "dsk");
 }
@@ -407,7 +407,7 @@ static void draw_main(const mt_menu *m, osd_surface_t *s, bool main_page)
                 osd_puts(s, row, RC + 30, buf, osd_panel_dim(sel), -1);
             }
         }
-        osd_puts(s, R0 + 8, RC + 3, "XBUG D, F ; .wav défile, .tap en RAM", OSD_PANEL_DIM, RW - 4);
+        osd_puts(s, R0 + 8, RC + 3, "XBUG D, F ; .wav défile, .tap/.hex en RAM", OSD_PANEL_DIM, RW - 4);
     } else {
         osd_panel_box(s, R0 + 5, RC, 3, RW, OSD_TAPE_L, "Cassette");
         osd_puts(s, R0 + 6, RC + 3, "sans TANEX : pas de cassette", OSD_PANEL_DIM, -1);
@@ -449,7 +449,7 @@ static void draw_browse(const mt_menu *m, osd_surface_t *s)
 {
     char buf[128];
     uint8_t icon = m->target == MM_TARGET_TAPE ? OSD_TAPE_L : m->target == MM_TARGET_GAMES ? OSD_CART_L : OSD_FLOP_L;
-    if (m->target == MM_TARGET_TAPE) snprintf(buf, sizeof buf, "Cassette — choisir une bande (.wav) ou un .tap (chargé aussitôt en RAM)");
+    if (m->target == MM_TARGET_TAPE) snprintf(buf, sizeof buf, "Cassette — choisir une bande .wav, ou un .tap/.hex (chargé en RAM)");
     else if (m->target == MM_TARGET_GAMES) snprintf(buf, sizeof buf, "Jeux — choisir un instantané (.m65, .dmp) : le Microtan redémarre dessus");
     else snprintf(buf, sizeof buf, "Unité %d: (lecteur %d face %d) — choisir une image", m->target, m->target >> 1, m->target & 1);
     osd_panel_popup(s, POP_TOP, POP_LEFT, MM_VISIBLE + 4, POP_W, icon, buf);

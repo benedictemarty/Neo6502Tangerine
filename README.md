@@ -2,7 +2,7 @@
 
 Projet d'émulation du **Tangerine Microtan 65** pour le Neo6502.
 
-**État (v0.29.2)** :
+**État (v0.30.0)** :
 
 - **Essayé sur la carte Olimex Neo6502** : le vrai W65C02 exécute TANBUG, le BASIC Microsoft de TANEX et les jeux
   du menu F1, clavier USB (jusqu'à v0.9.x) ; HDMI 960 × 544, son (carte Bulldog), Colour VDU (variante
@@ -61,7 +61,7 @@ mame mt65 -rompath roms -bios tanbug3b
 - `scripts/` : récupération des références et extraction des ROMs
 - `tests/` : tests automatisés, dont la co-simulation du firmware (`tests/cosim/`)
 - `tools/` : `bin2c.py` (ROMs → en-tête C), `games2c.py` (jeux → en-tête C), `carte.py` (carte par la sonde
-  SWD : flasher, écran, frappe, menu, jeu, reset)
+  SWD : flasher, écran, frappe, menu, jeu, reset), `wav2tap.py` (enregistrement de cassette → `.TAP`)
 - `docs/` : documentation
 - `roms/` : ROMs (non versionnées, sauf `SHA1SUMS`)
 - `references/` : clones des émulateurs de référence (non versionnés)

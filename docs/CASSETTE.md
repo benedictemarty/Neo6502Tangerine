@@ -1,5 +1,24 @@
 # Cassette du Microtan 65 : ce qui est vérifié
 
+## Cassette d'époque (2026-11-30, v0.30.0)
+
+« Space Invasion » de Microtanic Software, numérisée (faces A et B, 44 100 Hz, 16 bits) ; l'étiquette porte la
+commande `F,SPACE`. Fichiers : `references/oriclib-microtan/` (non versionnés).
+
+| Essai | Résultat |
+|---|---|
+| `tools/wav2tap.py`, faces A et B | ✅ `SPACE .A` `$0400-$0C50` (2 129 octets), CUTS, aucune erreur de parité, 16 sommes justes ; les deux faces donnent le même fichier |
+| `mt_host --tap`, puis `G400` | ✅ le jeu démarre (« PRESS "G" KEY ») |
+| `mt_host --tape-in` (vitesse d'origine, 750 kHz), `C` puis `F,SPACE` | ❌ rien n'est chargé |
+| Même essai, WAV lu à demi-vitesse (en-tête à 22 050 Hz) | ✅ `SPACE .A  0400`, les 2 129 octets identiques à ceux du décodeur |
+
+Les périodes mesurées (≈ 646 et 1 259 cycles à 1,5 MHz, soit ≈ 2 320 et 1 190 Hz) correspondent à la routine
+d'XBUG exécutée à **1,5 MHz**, pas à 750 kHz (voir « Question ouverte : l'horloge » : cette cassette va dans le
+sens de 1,5 MHz pour son enregistrement ; je ne sais pas pourquoi MAME donne 750 kHz). Conséquence : une
+cassette d'époque ne se charge pas telle quelle dans l'émulateur ni, la lecture étant la même, dans le
+firmware (non essayé sur carte). La convertir en `.TAP` avec `wav2tap.py`, qui reconnaît les deux horloges et
+ignore les parasites précédant l'amorce.
+
 **Émulée depuis v0.17.0** (`src/tape.c`, câblage de MAME) : sortie = PB7 de la VIA n° 1 (±pleine échelle),
 entrée = CB2 de la même VIA, échantillonnée à 20 kHz avec un seuil de ±0,07 (hystérésis), moteurs non suivis.
 `mt_host --tape-out F.wav` (16 bits, 44 100 Hz), `--tape-in F.wav` (PCM 8/16 bits, aussi `net:/…`), `--tape-at C`.
@@ -97,6 +116,17 @@ cassette > lecture : un `.tap` est chargé aussitôt, sans lancement, comme chez
 de début à fin incluses (fichier = 12 + fin − début + 1 octets). `tools/wav2tap.py ENTREE.wav SORTIE.tap`
 décode un enregistrement d'XBUG (CUTS ou rapide, détection automatique, parité et somme de contrôle
 vérifiées) en `.TAP` : vérifié sur des enregistrements de `mt_host` dans les deux vitesses.
+
+## Listings `.HEX` annotés (v0.30.0)
+
+La collection TOSEC « Tangerine Microtan 65 » contient 18 listings texte (5 jeux, 4 démos, 9 utilitaires), qui ne
+sont pas de l'Intel HEX : texte libre, et blocs entre `{` et `}` de lignes `AAAA OO OO ...`, commentées après une
+tabulation. Les blocs s'appliquent dans l'ordre (les derniers corrigent les premiers : clavier au lieu du pavé,
+plein écran, délais) ; les correctifs désactivés sont précédés de `//`. `src/hexfile.c` vérifie tout le fichier
+avant d'écrire en RAM et ne lance rien : `mt_host --hex`, ou menu F1 > cassette > lecture. Lancement par `G`
+(adresse donnée dans le texte). Sur PC, les 18 se chargent avec TANEX ; les 5 jeux démarrent (Air Attack `G420`,
+Breakout `G420`, Life `G4A3`, Shootdown `G45`, Face Invaders `G400`). Démos et utilitaires : chargement seul
+vérifié.
 
 ## Format décodé (désassemblage d'XBUG, `microtan_original.rom`, 2026-09-30)
 

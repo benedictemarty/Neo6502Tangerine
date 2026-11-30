@@ -2,7 +2,11 @@
 # SPDX-License-Identifier: EUPL-1.2
 """Décode un enregistrement de cassette XBUG (WAV PCM 8/16 bits) en fichier .TAP (format de Geoff MacDonald).
 
-    tools/wav2tap.py ENTREE.wav SORTIE.tap [--clock 750000]
+    tools/wav2tap.py ENTREE.wav SORTIE.tap [--clock HZ]
+
+Sans --clock, l'horloge est essayée à 750 000 Hz (enregistrements de mt_host et de la carte) puis à 1 500 000 Hz
+(cassettes d'époque : tonalités d'environ 2 300 et 1 200 Hz). Le décodage commence à la première amorce
+(tonalité haute continue), les parasites qui la précèdent sont ignorés.
 
 Signal (docs/CASSETTE.md, décodé d'XBUG) : périodes complètes mesurées d'un front montant au suivant, comme
 XBUG ($F53D) : courte (≤ 780 cycles à 750 kHz) = tonalité haute, longue = basse. CUTS : bit 1 = 8 périodes
@@ -86,9 +90,22 @@ def bytes_of(bits):
     return out
 
 
-def decode(path, clock):
-    rate, s = read_wav(path)
-    per = periods(rate, s, clock)
+LEADER = 200          # périodes hautes d'affilée : amorce (une cassette d'époque en compte près de 4 000)
+CLOCKS = (750000, 1500000)
+
+
+def from_leader(per):
+    """Périodes à partir de la première amorce ; None s'il n'y en a pas d'assez longue."""
+    n = 0
+    for i, p in enumerate(per):
+        n = n + 1 if p <= 780 else 0
+        if n == LEADER:
+            return per[i - LEADER + 1:]
+    return None
+
+
+def decode_periods(per):
+    """(fichier, None) si les périodes contiennent un fichier XBUG intègre, sinon (None, dernière erreur)."""
     last_err = None
     for fast in (False, True):
         try:
@@ -106,24 +123,39 @@ def decode(path, clock):
         if any(c != sum(data) & 0xFF for c in b[12 + n:12 + n + 16]):
             last_err = ValueError('somme de contrôle fausse')
             continue
-        return bytes(b[:8]), end, start, bytes(data), 'rapide' if fast else 'CUTS'
+        return (bytes(b[:8]), end, start, bytes(data), 'rapide' if fast else 'CUTS'), None
+    return None, last_err
+
+
+def decode(path, clock=None):
+    rate, s = read_wav(path)
+    last_err = None
+    for hz in (clock,) if clock else CLOCKS:
+        per = periods(rate, s, hz)
+        for part in (from_leader(per), per):
+            if part is None:
+                continue
+            found, err = decode_periods(part)
+            if found:
+                return found + (hz,)
+            last_err = err or last_err
     sys.exit('wav2tap : aucun fichier XBUG lisible (%s)' % (last_err or 'signal non reconnu'))
 
 
 def main():
     args = sys.argv[1:]
-    clock = 750000
+    clock = None
     if '--clock' in args:
         k = args.index('--clock')
         clock = int(args[k + 1])
         del args[k:k + 2]
     if len(args) != 2:
         sys.exit(__doc__)
-    name, end, start, data, mode = decode(args[0], clock)
+    name, end, start, data, mode, hz = decode(args[0], clock)
     with open(args[1], 'wb') as f:
         f.write(name + bytes([end >> 8, end & 0xFF, start >> 8, start & 0xFF]) + data)
-    print('%s : « %s » $%04X-$%04X (%d octets, %s)' % (args[1], name.decode('ascii', 'replace'), start, end,
-                                                      len(data), mode))
+    print('%s : « %s » $%04X-$%04X (%d octets, %s, horloge %d Hz)' % (args[1], name.decode('ascii', 'replace'), start,
+                                                                    end, len(data), mode, hz))
 
 
 if __name__ == '__main__':

@@ -15,6 +15,7 @@
 #include "hid_keys.h"
 #include "snapshot.h"
 #include "tapfile.h"
+#include "hexfile.h"
 
 /* Socle : clé USB (msc_app.c, neo_storage_fatfs.c) et modem (neo_cdc_serial.c) */
 extern bool msc_inquiry_complete;
@@ -356,6 +357,17 @@ static void action(mm_action a)
             if (ok) snprintf(msg, sizeof msg, "« %s » chargé en %04X-%04X", ti.name, ti.start, ti.end);
             else snprintf(msg, sizeof msg, "%s : .TAP illisible ou incohérent", name);
             mm_message(&menu, !ok, msg);
+            break;
+        }
+        if (len > 4 && (name[len - 3] | 0x20) == 'h' && (name[len - 2] | 0x20) == 'e' && (name[len - 1] | 0x20) == 'x') {
+            neo_file_t f;                               /* .HEX : idem, listing annoté */
+            hex_info hi;
+            hex_status st = HEX_ERR_READ;
+            if (neo_file_open_path(&f, name, NEO_READ)) st = hex_load_stream(machine, neo_file_read_cb, &f, f.size, &hi);
+            neo_file_close(&f);
+            if (st == HEX_OK) snprintf(msg, sizeof msg, "%s : %u octets en %04X-%04X", name, (unsigned)hi.bytes, hi.first, hi.last);
+            else snprintf(msg, sizeof msg, "%s : %s", name, hex_status_text(st));
+            mm_message(&menu, st != HEX_OK, msg);
             break;
         }
         if (tape_insert(name)) {

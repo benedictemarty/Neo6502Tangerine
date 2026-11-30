@@ -15,8 +15,8 @@ CORE_INC = -I$(SOCLE)/src/chips -I$(SOCLE)/src/systems -I$(SOCLE)/src
 # TinyUSB 0.21.0 copiée dans le projet, avec le correctif Data Seq du socle : scripts/fetch_tinyusb.sh.
 TINYUSB = $(BUILD)/tinyusb
 # Menu OSD et disquettes par neo_storage (socle : osd.h, neo_storage.h)
-MENU_SRC = src/disks.c src/mt_menu.c src/wavfile.c src/tapfile.c
-MENU_DEP = $(MENU_SRC) src/disks.h src/mt_menu.h src/wavfile.h src/tapfile.h
+MENU_SRC = src/disks.c src/mt_menu.c src/wavfile.c src/tapfile.c src/hexfile.c
+MENU_DEP = $(MENU_SRC) src/disks.h src/mt_menu.h src/wavfile.h src/tapfile.h src/hexfile.h
 # Second SDK (1.5.1, celui de Neo6502Socle et des autres projets Neo6502) : compatibilité du correctif PicoDVI.
 PICO_SDK15_PATH ?= $(HOME)/Projets/Neo6502Socle/platforms/rp2040/lib/pico-sdk
 PICO_TINYUSB15_PATH ?= $(HOME)/Projets/Neo6502Socle/platforms/rp2040/lib/tinyusb
@@ -37,9 +37,9 @@ $(SOCLE)/SOCLE: scripts/fetch_socle.sh
 
 socle: $(SOCLE)/SOCLE
 
-$(BUILD)/test_core: tests/test_core.c $(CORE_DEP) src/snapshot.c src/snapshot.h
+$(BUILD)/test_core: tests/test_core.c $(CORE_DEP) src/snapshot.c src/snapshot.h src/hexfile.c src/hexfile.h
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_core.c $(CORE_SRC) src/snapshot.c
+	$(CC) $(CFLAGS) $(CORE_INC) -o $@ tests/test_core.c $(CORE_SRC) src/snapshot.c src/hexfile.c
 
 $(BUILD)/mt_host: host/mt_host.c $(CORE_DEP) $(MENU_DEP) src/snapshot.c src/snapshot.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
 	@mkdir -p $(BUILD)

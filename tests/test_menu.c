@@ -226,8 +226,9 @@ static void test_menu_tape(void)
 {
     static uint8_t w[64];
     static neo_mem_file_t files[] = { { "JEU.WAV", w, sizeof w, 0 }, { "D.IMG", img_b, sizeof img_b, 0 },
-                                      { "AUTRE.wav", w, sizeof w, 0 }, { "RAPIDE.TAP", w, sizeof w, 0 } };
-    static neo_mem_volume_t vol = { files, 4 };
+                                      { "AUTRE.wav", w, sizeof w, 0 }, { "RAPIDE.TAP", w, sizeof w, 0 },
+                                      { "LISTING.HEX", w, sizeof w, 0 } };
+    static neo_mem_volume_t vol = { files, 5 };
     setup(false);
     neo_storage_set(NEO_VOL_USB, "Clé USB", &neo_storage_mem_ops, &vol);
     mm.tape = true;
@@ -241,11 +242,12 @@ static void test_menu_tape(void)
     CHECK(mm_key(&mm, MM_KEY_DEL).type == MM_ACT_TAPE_EJECT);
     mm_action a = mm_key(&mm, MM_KEY_ENTER);
     CHECK(a.type == MM_ACT_NONE && mm.page == MM_PAGE_BROWSE && mm.target == MM_TARGET_TAPE);
-    CHECK(mm.nfiles == 3 && !strcmp(mm.files[0].name, "AUTRE.wav") && !strcmp(mm.files[1].name, "JEU.WAV") &&
-          !strcmp(mm.files[2].name, "RAPIDE.TAP"));
+    CHECK(mm.nfiles == 4 && !strcmp(mm.files[0].name, "AUTRE.wav") && !strcmp(mm.files[1].name, "JEU.WAV") &&
+          !strcmp(mm.files[2].name, "LISTING.HEX") && !strcmp(mm.files[3].name, "RAPIDE.TAP"));
     t = draw();
-    CHECK(strstr(t, "choisir une bande") && strstr(t, "retirer la bande"));
+    CHECK(strstr(t, "choisir une bande") && strstr(t, "retirer la bande") && strstr(t, ".tap/.hex"));
     mm_key(&mm, MM_KEY_END);
+    mm_key(&mm, MM_KEY_UP);
     mm_key(&mm, MM_KEY_UP);
     a = mm_key(&mm, MM_KEY_ENTER);
     CHECK(a.type == MM_ACT_TAPE_INSERT && !strcmp(mm.files[a.file].name, "JEU.WAV"));

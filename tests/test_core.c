@@ -2,6 +2,7 @@
 /* Tests unitaires du cœur Microtan (src/microtan.c). */
 #include "../src/microtan.h"
 #include "../src/snapshot.h"
+#include "../src/hexfile.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -601,6 +602,65 @@ static bool tape_src(void *ctx, uint32_t i, int16_t *s)
 }
 static void tape_sink(void *ctx, int16_t s) { (void)ctx; tape_written++; tape_last = s; }
 
+static const char *hex_text;
+
+static bool hex_src(void *ctx, uint32_t off, uint8_t *buf, uint32_t len)
+{
+    (void)ctx;
+    memcpy(buf, hex_text + off, len);
+    return true;
+}
+
+static bool hex_fail(void *ctx, uint32_t off, uint8_t *buf, uint32_t len)
+{
+    (void)ctx; (void)off; (void)buf; (void)len;
+    return false;
+}
+
+static hex_status hex_try(const char *text, hex_info *info)
+{
+    setup();
+    hex_text = text;
+    return hex_load_stream(&m, hex_src, NULL, (uint32_t)strlen(text), info);
+}
+
+static void test_hexfile(void)
+{
+    hex_info hi;
+    /* Texte libre ignoré, CRLF, commentaire après tabulation, correctif appliqué ensuite, correctif désactivé. */
+    CHECK(hex_try("Titre\r\nG44 to start\r\n0044 FF hors bloc\r\n{\r\n0044 A2 00\t\tstart:\tldx #00\r\n\r\n"
+                  "0046 8A\r\n// note\r\n}\r\npatch\r\n{\r\n0045 07\r\n}\r\n//{\r\n//0046 EA\r\n//}\r\n", &hi) == HEX_OK);
+    CHECK(m.mem[0x44] == 0xA2 && m.mem[0x45] == 0x07 && m.mem[0x46] == 0x8A);
+    CHECK(hi.bytes == 4 && hi.first == 0x44 && hi.last == 0x46);
+    /* Minuscules, espaces autour des accolades, dernière ligne sans fin de ligne, plus de 8 octets par ligne. */
+    CHECK(hex_try(" { \n0100 01 02 03 04 05 06 07 08 09 0a\n}", &hi) == HEX_OK);
+    CHECK(m.mem[0x100] == 1 && m.mem[0x109] == 10 && hi.bytes == 10);
+    /* Long commentaire coupé : sans effet ; ligne coupée au milieu des octets : refusée. */
+    static char big[600];
+    snprintf(big, sizeof big, "{\n0040 11\t%0300d\n}\n", 0);
+    CHECK(hex_try(big, &hi) == HEX_OK && m.mem[0x40] == 0x11);
+    int n = snprintf(big, sizeof big, "{\n0040");
+    for (int i = 0; i < 80; i++) n += snprintf(big + n, sizeof big - (size_t)n, " 22");
+    snprintf(big + n, sizeof big - (size_t)n, "\n}\n");
+    CHECK(hex_try(big, &hi) == HEX_ERR_SYNTAX && m.mem[0x40] == 0);
+    /* Refus : rien n'est écrit, la ligne fautive est donnée. */
+    CHECK(hex_try("{\n0040 11\n0041 GG\n}\n", &hi) == HEX_ERR_SYNTAX && hi.line == 3 && m.mem[0x40] == 0);
+    CHECK(hex_try("{\n0040 11 jsr\n}\n", &hi) == HEX_ERR_SYNTAX && m.mem[0x40] == 0);
+    CHECK(hex_try("{\n0040 11\n{\n}\n", &hi) == HEX_ERR_SYNTAX);
+    CHECK(hex_try("}\n", &hi) == HEX_ERR_SYNTAX);
+    CHECK(hex_try("{\n0040 11\n", &hi) == HEX_ERR_UNCLOSED && m.mem[0x40] == 0);
+    CHECK(hex_try("rien\n{\n}\n", &hi) == HEX_ERR_EMPTY);
+    CHECK(hex_try("", &hi) == HEX_ERR_EMPTY);
+    CHECK(hex_try("{\n0040 11\n03FF 22 33\n}\n", &hi) == HEX_ERR_RAM && m.mem[0x40] == 0 && m.mem[0x3FF] == 0);
+    CHECK(hex_try("{\nBFF0 00\n}\n", &hi) == HEX_ERR_RAM);
+    setup();
+    mt_enable_tanram(&m);
+    hex_text = "{\n2000 5A\n}\n";
+    CHECK(hex_load_stream(&m, hex_src, NULL, (uint32_t)strlen(hex_text), &hi) == HEX_OK && mt_peek(&m, 0x2000) == 0x5A);
+    CHECK(hex_load_stream(&m, hex_fail, NULL, 10, &hi) == HEX_ERR_READ);
+    CHECK(!strcmp(hex_status_text(HEX_ERR_RAM), "hors de la RAM"));
+}
+
 static void test_tape(void)
 {
     mt_tape t;
@@ -740,6 +800,7 @@ int main(void)
     test_tandos_read_write();
     test_tandos_write_protect_and_format();
     test_tandos_stream();
+    test_hexfile();
     test_tape();
     test_tanram();
     test_m65_conventions();
