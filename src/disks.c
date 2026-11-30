@@ -107,13 +107,14 @@ void dk_config_parse(dk_set *d, const char *text)
     if (!dk_config_value(text, "wifi", d->wifi, sizeof d->wifi)) d->wifi[0] = 0;
     if (!dk_config_value(text, "wifi_mdp", d->wifi_pass, sizeof d->wifi_pass)) d->wifi_pass[0] = 0;
     d->azerty = dk_config_value(text, "clavier", v, sizeof v) && (v[0] == 'a' || v[0] == 'A');
+    d->tape_half = dk_config_value(text, "bande", v, sizeof v) && (v[0] == 'd' || v[0] == 'D');
 }
 
 static bool own_key(const char *line)
 {
     static const char *const keys[] = { "unite", "lecture", "secteurs" };
     while (*line == ' ' || *line == '\t') line++;
-    if (!strncmp(line, "clavier=", 8)) return true;
+    if (!strncmp(line, "clavier=", 8) || !strncmp(line, "bande=", 6)) return true;
     for (int k = 0; k < 3; k++) {
         size_t n = strlen(keys[k]);
         if (!strncmp(line, keys[k], n) && line[n] >= '0' && line[n] <= '7' && line[n + 1] == '=') return true;
@@ -147,6 +148,7 @@ int dk_config_format(const dk_set *d, const char *old, char *out, int n)
     }
     if ((!old || !find_key(old, "reseau")) && d->net[0]) PUT("reseau=%s\n", d->net);
     PUT("clavier=%s\n", d->azerty ? "azerty" : "qwerty");
+    PUT("bande=%s\n", d->tape_half ? "demi" : "normale");
     for (int i = 0; i < TD_UNITS; i++) {
         const dk_unit *u = &d->unit[i];
         if (!u->path[0]) continue;

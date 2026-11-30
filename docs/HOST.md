@@ -21,6 +21,7 @@ make host
 | `--tap F` | cassette rapide : `.TAP` (format de Geoff MacDonald) chargé directement en RAM, sans lancement ; `tools/wav2tap.py` en fabrique à partir d'un WAV d'XBUG |
 | `--hex F` | listing `.HEX` annoté (blocs entre accolades, pas de l'Intel HEX) chargé en RAM, sans lancement ; voir docs/CASSETTE.md |
 | `--tape-at C` | départ de la bande au cycle `C` (défaut 0) |
+| `--tape-speed N` | lecture de la bande à N % : 100 (défaut) ou 50, pour une cassette enregistrée par un Microtan à 1,5 MHz (docs/CASSETTE.md) |
 | `--tape-out F` | enregistre la sortie cassette (PB7) en WAV 16 bits 44 100 Hz (`D<début>,<fin>,<nom>` d'XBUG) |
 | `--tandos F` | carte TANDOS avec la ROM `F` (4 Ko, défaut `roms/tandos.rom` si `--disk` seul) ; exige TANBUG V3B pour être vue |
 | `--disk U[/S]:F` | image `.img` dans l'unité TANDOS `U` (0-7 = lecteur × 2 + face), `S` = 9 ou 10 secteurs par piste (défaut : d'après la taille) ; lue et écrite **en flux** (écritures immédiates, comme sur la carte) ; `F` = `net:/NOM` : fichier du serveur TNFS |

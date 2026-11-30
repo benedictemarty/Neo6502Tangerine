@@ -61,6 +61,7 @@ enum {
     MM_ACT_KEYBOARD,    /* bascule QWERTY / AZERTY */
     MM_ACT_GAME_FILE,   /* file : jeu .m65/.dmp à charger */
     MM_ACT_NET_SAVE,    /* page Réseau validée : la plate-forme écrit les réglages (menu.nc) et relance le montage */
+    MM_ACT_TAPE_SPEED,  /* bascule la vitesse de lecture de la cassette (normale / demi) */
 };
 
 typedef struct {
@@ -89,6 +90,7 @@ typedef struct {
     const char *tape_name;          /* bande en lecture ("" : aucune) */
     bool        tape_playing;
     uint32_t    tape_seconds;       /* position */
+    bool        tape_half;          /* lecture à demi-vitesse */
     const char *rec_name;           /* enregistrement en cours ("" : aucun) */
     /* Fichiers proposés (mm_scan) */
     mm_file     files[MM_FILES];

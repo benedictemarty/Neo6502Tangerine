@@ -71,6 +71,8 @@ bool ui_ascii_key(int code)
     return true;
 }
 
+static void tape_speed(bool half);    /* cassette, plus bas */
+
 /* ---- MICROTAN.CFG (clé USB) ---- */
 
 static char cfg_text[1024];
@@ -83,6 +85,7 @@ static void config_load(void)
     dk_config_parse(&disks, cfg_text);
     hk_set_layout(disks.azerty ? HK_AZERTY : HK_QWERTY);
     menu.azerty = disks.azerty;
+    tape_speed(disks.tape_half);
     if (disks.card) dk_config_apply(&disks);
     menu.net_label = disks.net;
     menu.cfg = cfg_text;
@@ -248,6 +251,13 @@ static bool tape_insert(const char *path)
     return true;
 }
 
+/* Vitesse de lecture de la cassette (menu F1, MICROTAN.CFG) */
+static void tape_speed(bool half)
+{
+    tp_set_half(&tape, half);
+    menu.tape_half = half;
+}
+
 static void record_toggle(void)
 {
     if (rec_path[0]) {                                  /* arrêt */
@@ -382,6 +392,13 @@ static void action(mm_action a)
         break;
     case MM_ACT_TAPE_RECORD:
         record_toggle();
+        break;
+    case MM_ACT_TAPE_SPEED:
+        disks.tape_half = !disks.tape_half;
+        tape_speed(disks.tape_half);
+        mm_message(&menu, false, disks.tape_half ? "Cassette : lecture à demi-vitesse (bandes enregistrées à 1,5 MHz)"
+                                                 : "Cassette : lecture à vitesse normale");
+        config_save();
         break;
     case MM_ACT_KEYBOARD:
         disks.azerty = !disks.azerty;

@@ -28,6 +28,7 @@ typedef struct {
     uint64_t    play_cycles;        /* cycles depuis le départ de la bande */
     uint32_t    poll_acc;
     bool        level;              /* dernier niveau envoyé sur CB2 */
+    bool        half;               /* lecture à demi-vitesse (tp_set_half) */
     /* Enregistrement */
     tp_write_fn write;
     void       *write_ctx;
@@ -38,6 +39,9 @@ typedef struct {
 void tp_init(mt_tape *t);
 void tp_insert(mt_tape *t, tp_read_fn read, void *ctx, uint32_t rate);   /* bande à lire, à l'arrêt */
 void tp_play(mt_tape *t);                                                 /* départ du défilement */
+/* Demi-vitesse : bande enregistrée par un Microtan à 1,5 MHz, lue ici à 750 kHz. Réglage gardé d'une bande à
+ * l'autre ; en cours de lecture, la position sur la bande est conservée. L'enregistrement n'est pas concerné. */
+void tp_set_half(mt_tape *t, bool half);
 void tp_record(mt_tape *t, tp_write_fn write, void *ctx, uint32_t rate); /* enregistre la sortie */
 /* Un cycle : `out` = niveau de PB7 ; renvoie le niveau de l'entrée (CB2). */
 bool tp_tick(mt_tape *t, bool out);

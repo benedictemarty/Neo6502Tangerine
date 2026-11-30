@@ -24,6 +24,13 @@ void tp_play(mt_tape *t)
     if (t->read) t->playing = true;
 }
 
+void tp_set_half(mt_tape *t, bool half)
+{
+    if (half == t->half) return;
+    t->play_cycles = half ? t->play_cycles * 2 : t->play_cycles / 2;   /* même point de la bande */
+    t->half = half;
+}
+
 void tp_record(mt_tape *t, tp_write_fn write, void *ctx, uint32_t rate)
 {
     t->write = write;
@@ -47,7 +54,7 @@ bool tp_tick(mt_tape *t, bool out)
     if (t->poll_acc < TP_CLOCK_HZ) return t->level;
     t->poll_acc -= TP_CLOCK_HZ;
     int16_t s;
-    uint32_t index = (uint32_t)(t->play_cycles * t->read_rate / TP_CLOCK_HZ);
+    uint32_t index = (uint32_t)(t->play_cycles * t->read_rate / (TP_CLOCK_HZ << t->half));
     if (!t->read(t->read_ctx, index, &s)) {
         t->playing = false;
         t->ended = true;

@@ -711,6 +711,41 @@ static void test_tape(void)
     CHECK(changes >= 9 && changes <= 11);                    /* demi-période de 12 cycles (N + 2) */
 }
 
+/* Demi-vitesse : cassette enregistrée par un Microtan à 1,5 MHz. */
+static void test_tape_half(void)
+{
+    mt_tape t;
+    tp_init(&t);
+    CHECK(!t.half);
+    for (int i = 0; i < 100; i++) tape_samples[i] = i < 10 ? -10000 : 10000;
+    tp_set_half(&t, true);
+    tp_insert(&t, tape_src, NULL, 1000);                     /* le réglage survit à l'insertion */
+    CHECK(t.half);
+    tp_play(&t);
+    int back_high = -1;
+    bool seen_low = false;
+    for (int c = 1; c <= 30000 && back_high < 0; c++) {
+        bool lvl = tp_tick(&t, false);
+        if (!lvl) seen_low = true;
+        else if (seen_low) back_high = c;
+    }
+    CHECK(back_high >= 20 * 750 && back_high < 20 * 750 + 38);   /* échantillon 10 deux fois plus tard */
+    /* Changement en cours de lecture : même point de la bande. */
+    uint64_t at = t.play_cycles * t.read_rate / (TP_CLOCK_HZ * 2);
+    tp_set_half(&t, false);
+    CHECK(!t.half && t.play_cycles * t.read_rate / TP_CLOCK_HZ == at);
+    tp_set_half(&t, false);                                  /* sans changement : rien ne bouge */
+    CHECK(t.play_cycles * t.read_rate / TP_CLOCK_HZ == at);
+    tp_set_half(&t, true);
+    CHECK(t.play_cycles * t.read_rate / (TP_CLOCK_HZ * 2) == at);
+    /* Fin de bande : 100 échantillons à 500 par seconde utile = 150 000 cycles. */
+    int cycles = 0;
+    tp_insert(&t, tape_src, NULL, 1000);
+    tp_play(&t);
+    while (t.playing && cycles < 400000) { tp_tick(&t, false); cycles++; }
+    CHECK(t.ended && cycles >= 100 * 1500 && cycles < 100 * 1500 + 38);
+}
+
 static void test_tanram(void)
 {
     setup();
@@ -802,6 +837,7 @@ int main(void)
     test_tandos_stream();
     test_hexfile();
     test_tape();
+    test_tape_half();
     test_tanram();
     test_m65_conventions();
     test_real_rom();

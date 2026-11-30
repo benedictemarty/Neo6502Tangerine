@@ -132,6 +132,14 @@ PY
     check "wav2tap : parasites avant l'amorce ignorés" bash -c "python3 '$ROOT/tools/wav2tap.py' '$TMP/parasite.wav' '$TMP/p.tap' | grep -q 'horloge 750000' && cmp -s '$TMP/p.tap' '$TMP/k7c.tap'"
     check "wav2tap : tonalités au double reconnues (horloge 1 500 000)" bash -c "python3 '$ROOT/tools/wav2tap.py' '$TMP/double.wav' '$TMP/d.tap' | grep -q 'horloge 1500000' && cmp -s '$TMP/d.tap' '$TMP/k7c.tap'"
     check "wav2tap : --clock imposée respectée" bash -c "! python3 '$ROOT/tools/wav2tap.py' '$TMP/double.wav' '$TMP/n.tap' --clock 750000"
+    # La même bande « au double » lue par XBUG : à demi-vitesse seulement.
+    for v in 50 100; do
+        "$HOST" --tanex "$TANEX" --cycles 60000000 --type-at '1500000:C\n' --type-at '1800000:F,CUTS\n' \
+            --tape-in "$TMP/double.wav" --tape-speed $v --tape-at 1900000 --dump-ram "$TMP/v$v.bin" --screen-text "$TMP/v$v.txt"
+    done
+    check "--tape-speed 50 : bande au double chargée (nom, adresse, octets identiques)" bash -c "grep -q '^CUTS  .A  0400' '$TMP/v50.txt' && cmp -s <(tail -c 16 '$TMP/k7c.tap') <(tail -c +1025 '$TMP/v50.bin' | head -c 16)"
+    check "--tape-speed 100 : la même bande ne se charge pas" bash -c "! grep -q '^CUTS  .A  0400' '$TMP/v100.txt' && [ \$(od -An -tx1 -j1024 -N1 '$TMP/v100.bin' | tr -d ' ') = 00 ]"
+    check "--tape-speed : autre valeur refusée" bash -c "! '$HOST' --tanex '$TANEX' --tape-speed 75 --cycles 10 2>/dev/null"
     # Listing .HEX annoté.
     printf 'essai\r\nG40\r\n{\r\n0040 A9 21\t\tlda #"!"\r\n0042 8D 00 02\r\n0045 4C 45 00\r\n}\r\n{\r\n0041 41\r\n}\r\n' > "$TMP/e.hex"
     "$HOST" --tanex "$TANEX" --hex "$TMP/e.hex" --cycles 4000000 --type-at '2000000:G40\n' --screen-text "$TMP/e.txt" 2>"$TMP/e.err"
@@ -148,14 +156,8 @@ PY
         check "cassette de 1980 : Face B identique à Face A" cmp -s "$TMP/fa.tap" "$TMP/fb.tap"
         "$HOST" --tanex "$TANEX" --tap "$TMP/fa.tap" --cycles 40000000 --type-at '2000000:G400\n' --screen-text "$TMP/inv.txt" 2>/dev/null
         check "cassette de 1980 : le jeu démarre (PRESS G KEY)" grep -q 'PRESS  "G" KEY' "$TMP/inv.txt"
-        python3 - "$BANDE/Face A.wav" "$TMP/demi.wav" <<'PY'
-import struct, sys
-d = bytearray(open(sys.argv[1], 'rb').read())
-d[24:32] = struct.pack('<II', 22050, 44100)
-open(sys.argv[2], 'wb').write(d)
-PY
-        "$HOST" --tanex "$TANEX" --cycles 190000000 --type-at '1500000:C\n' --type-at '1800000:F,SPACE\n' --tape-in "$TMP/demi.wav" \
-            --tape-at 1900000 --dump-ram "$TMP/demi.ram" --screen-text "$TMP/demi.txt"
+        "$HOST" --tanex "$TANEX" --cycles 190000000 --type-at '1500000:C\n' --type-at '1800000:F,SPACE\n' \
+            --tape-in "$BANDE/Face A.wav" --tape-speed 50 --tape-at 1900000 --dump-ram "$TMP/demi.ram" --screen-text "$TMP/demi.txt"
         check "cassette de 1980 : F,SPACE à demi-vitesse charge les 2 129 octets" bash -c "grep -q '^SPACE .A  0400' '$TMP/demi.txt' && cmp -s <(tail -c +13 '$TMP/fa.tap') <(tail -c +1025 '$TMP/demi.ram' | head -c 2129)"
     else
         echo "SKIP  cassette de 1980 ($BANDE absente)"

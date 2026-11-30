@@ -105,6 +105,13 @@ static void test_config(void)
     CHECK(strstr(out, "unite0=MAITRE.IMG\nlecture0=1\n") && strstr(out, "unite3=net:/JEUX.IMG\n"));
     CHECK(!strstr(out, "unite1=") && !strstr(out, "secteurs1=") && strstr(out, "clavier=qwerty\n"));
     CHECK(!dk.azerty);
+    CHECK(!dk.tape_half && strstr(out, "bande=normale\n"));
+    dk_config_parse(&dk, "bande=demi\n");
+    CHECK(dk.tape_half);
+    CHECK(dk_config_format(&dk, "bande=normale\nautre=1\n", out, sizeof out) > 0);
+    CHECK(strstr(out, "bande=demi\n") && !strstr(out, "bande=normale") && strstr(out, "autre=1\n"));
+    dk_config_parse(&dk, "clavier=qwerty\n");                    /* clé absente : vitesse normale */
+    CHECK(!dk.tape_half);
     dk_config_parse(&dk, "clavier=azerty\n");
     CHECK(dk.azerty);
     n = dk_config_format(&dk, "clavier=qwerty\nautre=1\n", out, sizeof out);
@@ -265,6 +272,20 @@ static void test_menu_tape(void)
     CHECK(mm.cursor == 2);                                       /* sur la bande en place */
     mm_key(&mm, MM_KEY_ESC);
     CHECK(mm.page == MM_PAGE_MAIN && mm.cursor == 8);
+    mm_key(&mm, MM_KEY_DOWN);                                    /* lecture, enregistrement, puis vitesse */
+    mm_key(&mm, MM_KEY_DOWN);
+    CHECK(mm.cursor == 10);
+    t = draw();
+    CHECK(strstr(t, "Lecture : vitesse normale"));
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_TAPE_SPEED && mm.page == MM_PAGE_MAIN);
+    CHECK(mm_key(&mm, MM_KEY_RIGHT).type == MM_ACT_TAPE_SPEED);
+    CHECK(mm_key(&mm, MM_KEY_DEL).type == MM_ACT_NONE);
+    mm.tape_half = true;
+    t = draw();
+    CHECK(strstr(t, "Lecture : demi-vitesse (K7 d'"));
+    CHECK(strstr(t, ".tap/.hex en RAM"));                        /* l'aide reste affichée */
+    mm_key(&mm, MM_KEY_DOWN);
+    CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_NONE && mm.page == MM_PAGE_GAMES);   /* puis les jeux */
 }
 
 static void test_menu_keyboard(void)
@@ -294,7 +315,7 @@ static void test_menu_full(void)
     mm.keyboard = true;
     mm_open(&mm);
     mm_key(&mm, MM_KEY_END);
-    CHECK(mm.cursor == 16);                                      /* 8 unités et 9 autres entrées */
+    CHECK(mm.cursor == 17);                                      /* 8 unités et 10 autres entrées */
     const char *t = draw();
     CHECK(strstr(t, "Disquettes TANDOS") && strstr(t, "Cassette") && strstr(t, "Clavier :") && strstr(t, "Reprendre"));
     CHECK(mm_key(&mm, MM_KEY_ENTER).type == MM_ACT_RESUME);

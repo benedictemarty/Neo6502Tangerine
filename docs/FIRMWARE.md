@@ -107,13 +107,14 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
 - **Cassette** (avec TANEX) : dans le menu, « lecture » : Entrée choisit une bande `.wav` (PCM 8/16 bits) de la
   clé ou du réseau, qui défile aussitôt (comme MAME : moteurs non suivis) ; Suppr la retire. Un `.tap`
   (cassette rapide) est chargé aussitôt en RAM, sans lancement, de même qu'un listing `.hex` annoté (v0.30.0,
-  `src/hexfile.c`, docs/CASSETTE.md ; lancement par la commande `G` de TANBUG). Les `.wav` d'époque, enregistrés
-  à 1,5 MHz, ne se lisent pas tels quels : les convertir avec `tools/wav2tap.py`.
+  `src/hexfile.c`, docs/CASSETTE.md ; lancement par la commande `G` de TANBUG). « Lecture : vitesse normale /
+  demi-vitesse » (v0.31.0, Entrée bascule ; non essayé sur la carte) : la demi-vitesse sert aux `.wav`
+  enregistrés par un Microtan à 1,5 MHz, comme la cassette de 1980 essayée sur PC.
   « enregistrement » : Entrée crée `K7_001.WAV`… (16 bits, 22 050 Hz) sur la clé et enregistre la sortie PB7
   jusqu'à une nouvelle pression. Lectures et écritures en flux (`src/wavfile.c`, tampon d'écriture de 4 Ko).
-- **`MICROTAN.CFG`** (racine de la clé, lu au montage, réécrit à chaque changement d'unité) :
+- **`MICROTAN.CFG`** (racine de la clé, lu au montage, réécrit à chaque changement d'unité, de clavier ou de vitesse de bande) :
   `uniteN=CHEMIN`, `lectureN=1`, `secteursN=9|10`, `reseau=HÔTE[:PORT]`, `wifi=SSID`, `wifi_mdp=MOT`,
-  `clavier=azerty|qwerty` ;
+  `clavier=azerty|qwerty`, `bande=normale|demi` ;
   commentaires et clés inconnues conservés.
 - **Page « Réseau » du menu F1** : serveur TNFS, Wi-Fi (liste des réseaux visibles par le modem, Entrée sur le champ Wi-Fi) et mot de passe, par `osd_netcfg.h` du socle ; enregistrés dans MICROTAN.CFG (`reseau=`, `wifi=`, `wifi_mdp=`), montage relancé aussitôt. La recherche des
   réseaux ne bloque pas (`neo_net_scan_start` puis `neo_net_scan_poll` à chaque image, `net_scan_service` de

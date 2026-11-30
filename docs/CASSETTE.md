@@ -10,14 +10,20 @@ commande `F,SPACE`. Fichiers : `references/oriclib-microtan/` (non versionnés).
 | `tools/wav2tap.py`, faces A et B | ✅ `SPACE .A` `$0400-$0C50` (2 129 octets), CUTS, aucune erreur de parité, 16 sommes justes ; les deux faces donnent le même fichier |
 | `mt_host --tap`, puis `G400` | ✅ le jeu démarre (« PRESS "G" KEY ») |
 | `mt_host --tape-in` (vitesse d'origine, 750 kHz), `C` puis `F,SPACE` | ❌ rien n'est chargé |
-| Même essai, WAV lu à demi-vitesse (en-tête à 22 050 Hz) | ✅ `SPACE .A  0400`, les 2 129 octets identiques à ceux du décodeur |
+| `mt_host --tape-in … --tape-speed 50` (demi-vitesse, v0.31.0 ; en v0.30.0, en-tête du WAV modifié), `C` puis `F,SPACE` | ✅ `SPACE .A  0400`, les 2 129 octets identiques à ceux du décodeur |
 
 Les périodes mesurées (≈ 646 et 1 259 cycles à 1,5 MHz, soit ≈ 2 320 et 1 190 Hz) correspondent à la routine
 d'XBUG exécutée à **1,5 MHz**, pas à 750 kHz (voir « Question ouverte : l'horloge » : cette cassette va dans le
-sens de 1,5 MHz pour son enregistrement ; je ne sais pas pourquoi MAME donne 750 kHz). Conséquence : une
-cassette d'époque ne se charge pas telle quelle dans l'émulateur ni, la lecture étant la même, dans le
-firmware (non essayé sur carte). La convertir en `.TAP` avec `wav2tap.py`, qui reconnaît les deux horloges et
-ignore les parasites précédant l'amorce.
+sens de 1,5 MHz pour son enregistrement ; je ne sais pas pourquoi MAME donne 750 kHz). Conséquence : cette
+cassette ne se charge pas à vitesse normale dans l'émulateur. Deux moyens :
+
+- **la lire à demi-vitesse** (v0.31.0) : `mt_host --tape-speed 50`, ou menu F1 > cassette > « Lecture :
+  demi-vitesse (K7 d'époque) » (gardé dans `MICROTAN.CFG` : `bande=demi`) ; le réglage ne touche que la
+  lecture, et un enregistrement fait par l'émulateur se relit à vitesse normale. Non essayé sur la carte ;
+- la convertir en `.TAP` avec `wav2tap.py`, qui reconnaît les deux horloges et ignore les parasites précédant
+  l'amorce (chargement immédiat).
+
+Une seule cassette d'époque a été essayée.
 
 **Émulée depuis v0.17.0** (`src/tape.c`, câblage de MAME) : sortie = PB7 de la VIA n° 1 (±pleine échelle),
 entrée = CB2 de la même VIA, échantillonnée à 20 kHz avec un seuil de ±0,07 (hystérésis), moteurs non suivis.

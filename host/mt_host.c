@@ -257,6 +257,7 @@ static void usage(void)
         "  --tape-in F        cassette (WAV PCM 8/16 bits) lue sur CB2 de la VIA n° 1 (TANEX)\n"
         "  --tap F            cassette rapide : fichier .TAP chargé directement en RAM, sans lancement\n"
         "  --tape-at C        départ de la bande au cycle C (défaut 0)\n"
+        "  --tape-speed N     lecture à N %% : 100 (défaut) ou 50 (bande enregistrée à 1,5 MHz)\n"
         "  --hex F            listing .HEX annoté (blocs entre accolades) chargé en RAM, sans lancement\n"
         "  --tape-out F       enregistre PB7 de la VIA n° 1 (sortie cassette) en WAV 16 bits 44 100 Hz\n"
         "  --ay-log F         journal des écritures $BC00-$BC03 (cycle adresse valeur)\n"
@@ -282,6 +283,7 @@ int main(int argc, char **argv)
     const char *tandos_path = NULL, *vdu_text_out = NULL, *disk_arg[TD_UNITS] = { 0 };
     const char *wav_path = NULL, *tape_in_path = NULL, *tape_out_path = NULL, *tap_path = NULL, *hex_path = NULL;
     uint64_t tape_at = 0;
+    bool tape_half = false;
     const char *key_text[8];
     uint64_t key_at[8];
     int key_n = 0;
@@ -307,6 +309,10 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--hex"))         hex_path = v;
         else if (!strcmp(a, "--tape-out"))    tape_out_path = v;
         else if (!strcmp(a, "--tape-at"))     tape_at = strtoull(v, NULL, 0);
+        else if (!strcmp(a, "--tape-speed")) {
+            if (strcmp(v, "100") && strcmp(v, "50")) { usage(); return 2; }
+            tape_half = v[0] == '5';
+        }
         else if (!strcmp(a, "--ay-log"))      { ay_log = fopen(v, "w"); if (!ay_log) return 1; }
         else if (!strcmp(a, "--io-log"))      { io_log = fopen(v, "w"); if (!io_log) return 1; }
         else if (!strcmp(a, "--cycles"))      cycles = strtoull(v, NULL, 0);
@@ -384,6 +390,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "mt_host: %s : %u octets chargés en %04X-%04X\n", hex_path, (unsigned)hi.bytes, hi.first, hi.last);
     }
     tp_init(&tape);
+    tp_set_half(&tape, tape_half);
     if (tape_in_path || tape_out_path) {
         if (!h.mt.tanex) { fprintf(stderr, "mt_host: la cassette demande --tanex\n"); return 1; }
         mt_attach_tape(&h.mt, &tape);

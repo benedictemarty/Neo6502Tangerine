@@ -6,7 +6,7 @@
 #include <string.h>
 
 /* Entrées de la page principale */
-enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME, IT_TAPE_PLAY, IT_TAPE_REC, IT_KEYBOARD, IT_GAME_FILES, IT_NET, IT_KINDS };
+enum { IT_UNIT, IT_GAMES, IT_RESCAN, IT_RESET, IT_RESUME, IT_TAPE_PLAY, IT_TAPE_REC, IT_KEYBOARD, IT_GAME_FILES, IT_NET, IT_TAPE_SPEED, IT_KINDS };
 #define IT_MAX (TD_UNITS + IT_KINDS - 1)     /* une par unité, plus une de chaque autre genre */
 
 typedef struct { int kind, unit; } item;
@@ -19,6 +19,7 @@ static int main_items(const mt_menu *m, item *it)
     if (m->tape) {
         it[n++] = (item){ IT_TAPE_PLAY, 0 };
         it[n++] = (item){ IT_TAPE_REC, 0 };
+        it[n++] = (item){ IT_TAPE_SPEED, 0 };
     }
     if (m->ngames) it[n++] = (item){ IT_GAMES, 0 };
     it[n++] = (item){ IT_GAME_FILES, 0 };
@@ -286,6 +287,7 @@ mm_action mm_key(mt_menu *m, int key)
         if (!m->usb && !m->net) mm_message(m, true, "Ni clé USB ni réseau : aucune bande à proposer");
         break;
     case IT_TAPE_REC: a.type = MM_ACT_TAPE_RECORD; break;
+    case IT_TAPE_SPEED: a.type = MM_ACT_TAPE_SPEED; break;
     case IT_KEYBOARD: a.type = MM_ACT_KEYBOARD; break;
     case IT_GAME_FILES:
         mm_scan_kind(m, MM_SCAN_GAME);
@@ -389,7 +391,7 @@ static void draw_main(const mt_menu *m, osd_surface_t *s, bool main_page)
 
     /* Cassette */
     if (m->tape) {
-        osd_panel_box(s, R0 + 5, RC, 5, RW, OSD_TAPE_L, "Cassette");
+        osd_panel_box(s, R0 + 5, RC, 6, RW, OSD_TAPE_L, "Cassette");
         for (int k = 0; k < 2; k++) {
             int idx = find_item(it, n, k ? IT_TAPE_REC : IT_TAPE_PLAY, 0), row = R0 + 6 + k;
             bool sel = main_page && m->cursor == idx;
@@ -408,7 +410,11 @@ static void draw_main(const mt_menu *m, osd_surface_t *s, bool main_page)
                 osd_puts(s, row, RC + 30, buf, osd_panel_dim(sel), -1);
             }
         }
-        osd_puts(s, R0 + 8, RC + 3, "XBUG D, F ; .wav défile, .tap/.hex en RAM", OSD_PANEL_DIM, RW - 4);
+        bool sel = main_page && m->cursor == find_item(it, n, IT_TAPE_SPEED, 0);
+        osd_panel_item_bar(s, R0 + 8, RC + 1, RW - 2, sel);
+        osd_puts(s, R0 + 8, RC + 3, "Lecture :", osd_panel_base(sel), -1);
+        osd_puts(s, R0 + 8, RC + 13, m->tape_half ? "demi-vitesse (K7 d'époque)" : "vitesse normale", osd_panel_acc(sel), -1);
+        osd_puts(s, R0 + 9, RC + 3, "XBUG D, F ; .wav défile, .tap/.hex en RAM", OSD_PANEL_DIM, RW - 4);
     } else {
         osd_panel_box(s, R0 + 5, RC, 3, RW, OSD_TAPE_L, "Cassette");
         osd_puts(s, R0 + 6, RC + 3, "sans TANEX : pas de cassette", OSD_PANEL_DIM, -1);
