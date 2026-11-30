@@ -2,16 +2,18 @@
 
 Projet d'émulation du **Tangerine Microtan 65** pour le Neo6502.
 
-**État (v0.31.4)** :
+**État (v0.31.5)** :
 
+- **Deux défauts du firmware, corrigés en v0.31.5 mais pas encore flashés** (la carte porte la v0.31.3) : jusqu'à
+  v0.31.4, le 65C02 tournait à **14 % de sa vitesse** (105 750 Hz au lieu de 750 kHz) et F12 restait parfois sans
+  effet. Vitesse corrigée en RAM sur la carte : 731 kHz (98 %).
 - **Essayé sur la carte Olimex Neo6502** : le vrai W65C02 exécute TANBUG, le BASIC Microsoft de TANEX et les jeux
   du menu F1, clavier USB (jusqu'à v0.9.x) ; HDMI 960 × 544, son (carte Bulldog), Colour VDU (variante
-  `make firmware-vdu`) et affichage du menu F1 (v0.24.0 / v0.25.0).
-  La v0.29.0 puis la v0.31.0 démarrent sur la carte : TANBUG, BASIC (frappe injectée par la sonde), aucune ligne
-  rouge, menu F1 (2026-11-30) ; lecture de la clé USB essayée en v0.29.0, écriture de `MICROTAN.CFG` en v0.31.0,
-  relu en v0.31.3.
-- **Testé sur PC ou en co-simulation, pas encore sur la carte** : disquettes TANDOS (`.img`, WD1793), images et jeux
-  sur clé USB ou serveur TNFS `net:` (modem Wi-Fi), cassette, page « Réseau » du menu F1.
+  `make firmware-vdu`) et affichage du menu F1 (v0.24.0 / v0.25.0), tous à la vitesse réduite.
+  En v0.31.3 (2026-11-30, par la sonde) : clé USB (`MICROTAN.CFG` écrit et relu), `.TAP`, listings `.HEX`, jeu
+  `.M65` de la clé, cassette `.wav` de 1980 à demi-vitesse.
+- **Testé sur PC ou en co-simulation, pas encore sur la carte** : disquettes TANDOS (`.img`, WD1793), serveur TNFS
+  `net:` (modem Wi-Fi), enregistrement sur cassette, page « Réseau » du menu F1.
 
 > ⚠️ Avertissement : ce programme est un programme généré par Claude Code sous la supervision d'un être humain : il a été utilisé pour améliorer, développer, rendre compatible ou traduire ce logiciel.
 

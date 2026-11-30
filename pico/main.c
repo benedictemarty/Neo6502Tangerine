@@ -42,8 +42,14 @@
 /* MT_TANEX : carte TANEX (ROM mt_tanex_rom de mt_roms.h, RAM jusqu'à $1FFF, deux VIA, ACIA). */
 #define MT_CLOCK_HZ       750000u               /* 6 MHz / 8, comme MAME */
 #define BATCH_US          20000u
-#define BATCH_CYCLES      (MT_CLOCK_HZ / 1000000u * BATCH_US + (MT_CLOCK_HZ % 1000000u) * BATCH_US / 1000000u)
-#define RESET_CYCLES      16
+/* Produit calculé sur 64 bits : 750 000 x 20 000 déborde sur 32 bits (jusqu'à v0.31.4, des lots de 2 115 cycles
+ * au lieu de 15 000, soit un 6502 à 105 750 Hz). */
+#define BATCH_CYCLES      ((uint32_t)((uint64_t)MT_CLOCK_HZ * BATCH_US / 1000000u))
+_Static_assert((uint64_t)BATCH_CYCLES * 1000000u == (uint64_t)MT_CLOCK_HZ * BATCH_US,
+               "un lot ne dure pas BATCH_US à MT_CLOCK_HZ");
+/* Cycles servis avec RESB bas. 16 ne suffisaient pas toujours sur la carte (F12 sans effet 3 fois sur 10 après un
+ * jeu, jusqu'à v0.31.4) ; 255 suffisaient (0 échec sur 20). 1 024 : marge, moins d'une demi-milliseconde. */
+#define RESET_CYCLES      1024
 
 /* 960 x 544 à 60 Hz (372 MHz, 1,30 V : mode du Telestrat, validé sur la carte et l'écran de bmarty). PicoDVI
  * répète chaque tampon deux fois (DVI_VERTICAL_REPEAT = 2) : 272 tampons par image, ~59 µs chacun.

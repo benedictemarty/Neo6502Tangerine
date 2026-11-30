@@ -17,7 +17,9 @@ Il reste à choisir comment servir le bus, comment afficher l'image 256×256, et
      aucune modification de Phosphoneo nécessaire ;
    - 750 kHz est lent pour le RP2040 (≈ 390 cycles système par cycle 6502 à 295,2 MHz).
 2. **Cadence** : lots de 15 000 cycles (20 ms), échéances absolues (comme reload). Le 65C02 ne tourne
-   donc pas à 750 kHz régulier mais par rafales ; la vitesse moyenne est exacte.
+   donc pas à 750 kHz régulier mais par rafales ; la vitesse moyenne est exacte tant qu'un lot tient dans 20 ms.
+   *Constat du 2026-11-30 (carte) : un débordement 32 bits donnait des lots de 2 115 cycles (14 %) jusqu'à v0.31.4 ;
+   corrigé, le firmware de base atteint 731 kHz (98 %) à 372 MHz, cœur 0 saturé.*
 3. **DVI 800×480 à 60 Hz** (horloge 295,2 MHz, 1,20 V), le mode utilisé par reload sur Olimex, via
    PicoDVI (fork vsladkov, BSD-3, `olimex_neo6502_cfg`) en monochrome (`DVI_MONOCHROME_TMDS`),
    sans répétition verticale. Image : ×3 horizontalement (768 px, marge 16), plus proche voisin

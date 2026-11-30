@@ -19,11 +19,12 @@ cassette ne se charge pas à vitesse normale dans l'émulateur. Deux moyens :
 
 - **la lire à demi-vitesse** (v0.31.0) : `mt_host --tape-speed 50`, ou menu F1 > cassette > « Lecture :
   demi-vitesse (K7 d'époque) » (gardé dans `MICROTAN.CFG` : `bande=demi`) ; le réglage ne touche que la
-  lecture, et un enregistrement fait par l'émulateur se relit à vitesse normale. Non essayé sur la carte ;
+  lecture, et un enregistrement fait par l'émulateur se relit à vitesse normale ;
 - la convertir en `.TAP` avec `wav2tap.py`, qui reconnaît les deux horloges et ignore les parasites précédant
   l'amorce (chargement immédiat).
 
-Une seule cassette d'époque a été essayée.
+Une seule cassette d'époque a été essayée. Sur la carte (2026-11-30), la face A réduite à 11 025 Hz 8 bits, lue
+depuis la clé, charge les 2 129 octets à l'identique (voir docs/FIRMWARE.md).
 
 **Émulée depuis v0.17.0** (`src/tape.c`, câblage de MAME) : sortie = PB7 de la VIA n° 1 (±pleine échelle),
 entrée = CB2 de la même VIA, échantillonnée à 20 kHz avec un seuil de ±0,07 (hystérésis), moteurs non suivis.

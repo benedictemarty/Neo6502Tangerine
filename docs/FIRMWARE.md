@@ -57,7 +57,7 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 
 | core | Rôle |
 |---|---|
-| core0 | bus 6502 en bit-bang (`bus.h`, donnée de lecture tenue jusqu'à la descente de PHI2), lots de 15 000 cycles toutes les 20 ms (750 kHz en moyenne), TinyUSB, file de touches |
+| core0 | bus 6502 en bit-bang (`bus.h`, donnée de lecture tenue jusqu'à la descente de PHI2), lots de 15 000 cycles toutes les 20 ms (750 kHz visés ; 731 kHz mesurés, voir les essais du 2026-11-30), TinyUSB, file de touches |
 | core1 | DVI 960 × 544 à 60 Hz (372 MHz, 1,30 V), répétition verticale 2 (272 tampons, ~59 µs chacun), 3 plans de couleur encodés 1 bpp, 4 tampons TMDS. Écran de base : 256 lignes doublées, ×3 en largeur ; Colour VDU : `tt_render_planes`, 250 tampons (lignes paires du Télétexte) |
 
 Depuis v0.13.0 (avant : 800 × 480 monochrome à 295,2 MHz, sans répétition verticale). **Variante Colour VDU**
@@ -94,7 +94,7 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   clavier va au menu. Entrées : unités TANDOS 0: à 7: (variante Colour VDU), jeux intégrés (lettres A à N ou
   Entrée : RAM chargée, amorce en `$BF00` — vecteur de reset détourné, `snapshot.h` —, reset du 65C02), relire
   la clé et le réseau, réinitialiser, reprendre. **Échap** ou **F1** referme le menu, sans reset.
-  **F12** : reset à tout moment (écran vidé). Hors du menu, Échap est une touche du Microtan (`$1B`).
+  **F12** : reset à tout moment (écran vidé ; RESB tenu bas 1 024 cycles depuis v0.31.5, 16 avant, trop peu). Hors du menu, Échap est une touche du Microtan (`$1B`).
 - **Jeux de la clé et du réseau** : menu F1, entrée « Jeux de la clé USB et du réseau » : `.m65`/`.dmp`
   lus en flux puis démarrés par l'amorce, comme les jeux intégrés ; refus si la RAM manque (`MT_TANRAM`,
   option CMake, OFF par défaut : 40 Ko en `$2000-$BBFF`).
@@ -108,7 +108,7 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   clé ou du réseau, qui défile aussitôt (comme MAME : moteurs non suivis) ; Suppr la retire. Un `.tap`
   (cassette rapide) est chargé aussitôt en RAM, sans lancement, de même qu'un listing `.hex` annoté (v0.30.0,
   `src/hexfile.c`, docs/CASSETTE.md ; lancement par la commande `G` de TANBUG). « Lecture : vitesse normale /
-  demi-vitesse » (v0.31.0, Entrée bascule ; non essayé sur la carte) : la demi-vitesse sert aux `.wav`
+  demi-vitesse » (v0.31.0, Entrée bascule ; essayé sur la carte le 2026-11-30) : la demi-vitesse sert aux `.wav`
   enregistrés par un Microtan à 1,5 MHz, comme la cassette de 1980 essayée sur PC.
   « enregistrement » : Entrée crée `K7_001.WAV`… (16 bits, 22 050 Hz) sur la clé et enregistre la sortie PB7
   jusqu'à une nouvelle pression. Lectures et écritures en flux (`src/wavfile.c`, tampon d'écriture de 4 Ko).
@@ -266,6 +266,39 @@ OpenOCD que `diag_frames` : l'horodatage par le PC, à travers le VPN, fausse le
 
 Non essayés : refus d'un `MICROTAN.CFG` trop long ou illisible, écriture avec cette version, lecture d'une bande
 `.wav`, chargement `.hex`.
+
+## Essais sur la carte du 2026-11-30 (v0.31.3 : fichiers déposés sur la clé, vitesse, reset)
+
+**Dépôt des fichiers** : Trinity 0.16.118 flashé par la sonde (`~/neo-carte/trinity-0.16.118-USB.uf2`, identique à ce
+que la carte portait le matin), puis `depot_cle.py` de RP3Sonde (aucun fichier existant, relecture identique), puis
+Tangerine v0.31.3. Après Tangerine, le simple `reset run` laisse Trinity en double faute : il faut un reset complet par
+le watchdog (`mww 0x40010008 0x0001fffc` puis `mww 0x40058000 0x80000000`). Déposés à la racine : `SPACE.WAV` (face A
+de la cassette de 1980, réduite à 11 025 Hz 8 bits, 104 s), `SPACE.TAP`, `AIRATT.HEX`, `BREAKOUT.HEX`, `LIFE.HEX`,
+`SHOOT.HEX`, `FACEINV.HEX`, `OTHELLO.M65`.
+
+| Essai | Résultat |
+|---|---|
+| `SPACE.TAP`, puis `G400` | ✅ 2 129 octets identiques, « PRESS "G" KEY » |
+| Les 5 `.HEX`, puis leur commande `G` | ✅ chargés et lancés |
+| `OTHELLO.M65` (jeux de la clé) | ✅ écran de titre |
+| `SPACE.WAV` à demi-vitesse, `C` puis `F,SPACE`, puis `G400` | ✅ 2 129 octets identiques en ≈ 4 min 40, avec la vitesse corrigée **en RAM** (voir ci-dessous) |
+| Clé USB, vidéo | compteurs à 0, 0 ligne rouge, 46,3 µs au plus |
+
+**Défaut 1 – le 6502 tournait à 14 % de sa vitesse, depuis le premier firmware.** `BATCH_CYCLES` débordait sur
+32 bits (750 000 × 20 000) : 2 115 cycles par lot de 20 ms au lieu de 15 000, soit **105 750 Hz** (mesuré : 106 kHz ;
+cœur 0 endormi 85 % du temps). Tous les essais précédents de ce document ont été faits à cette vitesse, qui n'avait
+jamais été mesurée. Corrigé en v0.31.5 (produit sur 64 bits, assertion à la compilation). Constante remplacée en RAM
+sur la carte : **731 kHz (98 %)**, son actif, sans bande ; le cœur 0 est alors toujours occupé.
+
+**Défaut 2 – F12 parfois sans effet.** L'écran se vide mais le programme continue (surtout après Othello ; reproduit
+aux deux vitesses ; le lancement d'un jeu, qui tient RESB bas bien plus longtemps, marchait toujours). RESB bas 100 ms
+par la sonde récupère à chaque fois (5 sur 5) ; impulsion de 255 cycles au lieu de 16 : **0 échec sur 20**, contre
+3 sur 10 avec 16. Corrigé en v0.31.5 (1 024 cycles, vérifié en co-simulation).
+
+**v0.31.5 n'est pas encore flashée** : la carte porte la v0.31.3 (vitesse à 14 %, F12 intermittent).
+
+Mesures utiles par la sonde : fréquence du 6502 par le décompte libre du Timer 2 de la VIA n° 1 (`t2_counter -
+pending`, différences signées, `TIMERAWL`) ; profil du cœur 0 sans l'arrêter par `DWT_PCSR` (`0xE000101C`).
 
 ## Tester sans carte (`make test-cosim`)
 

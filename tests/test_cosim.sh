@@ -36,8 +36,10 @@ if grep -q "MT_GAME_COUNT 14" "$ROOT/build/pico/mt_games.h" 2>/dev/null; then
     "$COSIM" "$ELF" 4500000 --hid-at 1500000:3A --hid-at 1520000:51 --hid-at 1540000:51 --hid-at 1560000:51 --hid-at 1580000:28 --type-at 1620000:H --screen-text "$TMP/inv.txt" 2>"$TMP/inv.log"
     check "firmware : menu > Jeux > H : jeu démarré par l'amorce (SPACE INVASION)" grep -q "SPACE INVASION" "$TMP/inv.txt"
     check "firmware : UART « jeu INVADERS »" grep -q "^jeu INVADERS" "$TMP/inv.log"
-    "$COSIM" "$ELF" 3000000 --hid-at 1500000:3A --hid-at 1520000:51 --hid-at 1540000:51 --hid-at 1560000:51 --hid-at 1580000:28 --type-at 1620000:H --hid-at 2500000:45 --screen-text "$TMP/f12.txt" 2>/dev/null
+    "$COSIM" "$ELF" 3000000 --hid-at 1500000:3A --hid-at 1520000:51 --hid-at 1540000:51 --hid-at 1560000:51 --hid-at 1580000:28 --type-at 1620000:H --hid-at 2500000:45 --screen-text "$TMP/f12.txt" 2>"$TMP/f12.log"
     check "firmware : F12 après un jeu : TANBUG, écran vidé" bash -c "grep -qx 'TANBUG *' '$TMP/f12.txt' && ! grep -q 'SPACE' '$TMP/f12.txt'"
+    # Sur la carte, 16 cycles de RESB bas ne suffisaient pas toujours (3 échecs sur 10), 255 oui (0 sur 20).
+    check "firmware : RESET tenu au moins 1 000 cycles (jeu puis F12 : 2 impulsions)" awk '/^RESET : 2 impulsion/ { ok = $(NF-1) >= 1000 } END { exit !ok }' "$TMP/f12.log"
 else
     echo "SKIP  jeux du menu (firmware construit sans les 14 jeux)"
 fi

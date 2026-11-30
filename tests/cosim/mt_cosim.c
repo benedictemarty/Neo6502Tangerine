@@ -6,7 +6,8 @@
  *   mt_cosim microtan.elf CYCLES [--type-at C:TEXTE] [--hid-at C:CODE] [--dump-ram F] [--screen-text F]
  *
  * RESET suit le niveau de la broche (GPIO26), comme un vrai 65C02 : tant qu'elle est basse, des cycles
- * de bus sont produits sans exécuter d'instruction ; le 6502 démarre à sa remontée.
+ * de bus sont produits sans exécuter d'instruction ; le 6502 démarre à sa remontée. La durée des impulsions
+ * postérieures au démarrage est affichée à la fin (le vrai matériel en demande une longue : voir RESET_CYCLES).
  * --hid-at C:CODE : touche USB brute (hexadécimal, ex. 3A = F1) appuyée puis relâchée au cycle C.
  *
  * La RAM 6502 est lue dans la SRAM émulée (state + diag_layout[0], exportés par le firmware) ;
@@ -60,7 +61,8 @@ int main(int argc, char **argv)
     cpu_reset(&cpu);
 
     unsigned long long next_key = keys_at;
-    int held = 0;
+    int held = 0, released = 0;
+    unsigned long long pulse = 0, pulses = 0, shortest = 0;     /* impulsions de RESET après le démarrage */
     while (cpu.cycles < cycles) {
         if (hid_i < hid_n && cpu.cycles >= hid_at[hid_i]) {
             cosim_bb_key((uint8_t)hid_code[hid_i], 1);
@@ -80,15 +82,22 @@ int main(int argc, char **argv)
             (void)cosim_bb_take_reset();
             cpu.cycles++;
             held = 1;
+            if (released) pulse++;
             continue;
         }
+        released = 1;
         if (held) { held = 0; cpu_reset(&cpu); }                /* RESET relâché : séquence de reset */
+        if (pulse) {
+            if (!pulses++ || pulse < shortest) shortest = pulse;
+            pulse = 0;
+        }
         (void)cosim_bb_take_reset();
         if (cosim_bb_take_nmi()) cpu_trigger_nmi(&cpu);
         cpu_set_irq(&cpu, cosim_bb_irq_line());
         if (cpu_step(&cpu) == 0) cpu.cycles++;
     }
     cosim_bb_stats(stderr);
+    if (pulses) fprintf(stderr, "RESET : %llu impulsion(s), la plus courte %llu cycles\n", pulses, shortest);
 
     if (dump) {
         FILE *f = fopen(dump, "wb");
