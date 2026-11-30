@@ -195,12 +195,26 @@ Contrôle par SWD avec les fonctions de `tools/carte.py`, adressées au port Tcl
 | Démarrage après reset par la sonde | ✅ les 2 cœurs `running`, bannière `TANBUG` |
 | Frappe injectée dans la file → IRQ → TANBUG, BASIC : `GE2ED`, RETURN ×2, `PRINT 6*7` | ✅ `7167 BYTES FREE`, `MICROTAN BASIC`, ` 42` |
 | Vidéo (au repos, puis sous BASIC) | ligne la plus longue 22,5 µs ; 0 ligne rouge sur chaque mesure de 10 s et en cumul |
-| Clé USB | détectée (`usb_mounted`, adresse 1) ; **aucune lecture de fichier vérifiée** |
+| Clé USB | détectée (`usb_mounted`, adresse 1) ; lecture : voir « Menu F1 et clé » |
 | Compteurs `hcd_rp2040_data_seq_errors`, `msc_recoveries`, `msc_io_errors` | 0 |
 
 Un RETURN envoyé avant que l'invite suivante de BASIC soit affichée est sans effet : attendre quelques secondes
-entre deux envois. Non essayés : démarrage à froid, image à l'écran, son, clavier USB physique, menu F1, accès aux
-fichiers de la clé, TANDOS, cassette, réseau.
+entre deux envois.
+
+**Menu F1 et clé** (touches posées dans `diag_ui_key`, écran relu dans `osd_surfaces`) :
+
+| Essai | Résultat |
+|---|---|
+| Ouverture, déplacement de la sélection, retour, fermeture | ✅ ; BASIC inchangé après fermeture |
+| Jeux de la clé et du réseau | ✅ « Aucun fichier de ce type à la racine » (`.m65`, `.dmp`) |
+| Sélecteur de cassettes | ✅ `AIGLE.TAP` (54 Ko), `RLCARTE.TAP` et `RLSIEVE.TAP` (1 Ko) listés |
+| Chargement de `RLSIEVE.TAP` | refusé : « .TAP illisible ou incohérent » ; attendu, le fichier est une cassette **Oric** (`16 16 16 24`, relu dans le tampon FatFs) |
+| Menu affiché | ligne la plus longue 46,3 µs ; 0 ligne rouge |
+| Compteurs USB après ces lectures | 0 |
+
+Une lecture de la surface prise pendant un rafraîchissement peut être incohérente : relire en cas de doute.
+Non essayés : démarrage à froid, image à l'écran, son, clavier USB physique, chargement réussi d'un fichier de la
+clé, écriture sur la clé, TANDOS, cassette, réseau.
 
 ## Tester sans carte (`make test-cosim`)
 
