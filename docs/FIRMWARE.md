@@ -118,7 +118,8 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   commentaires et clés inconnues conservés. **1 023 octets au plus** (v0.31.3, `dk_config_load`) : au-delà,
   seules les lignes entières qui tiennent sont lues ; un fichier illisible (erreur d'accès, octet nul, par exemple
   un enregistrement en UTF-16) ne donne aucun réglage. Dans les deux cas le menu le signale et le fichier **n'est
-  pas réécrit** : les réglages changés au menu valent pour la session. Vérifié sur PC, non essayé sur la carte.
+  pas réécrit** : les réglages changés au menu valent pour la session. Les refus sont vérifiés sur PC ; sur la
+  carte, seule la lecture d'un fichier normal est essayée.
 - **Page « Réseau » du menu F1** : serveur TNFS, Wi-Fi (liste des réseaux visibles par le modem, Entrée sur le champ Wi-Fi) et mot de passe, par `osd_netcfg.h` du socle ; enregistrés dans MICROTAN.CFG (`reseau=`, `wifi=`, `wifi_mdp=`), montage relancé aussitôt. La recherche des
   réseaux ne bloque pas (`neo_net_scan_start` puis `neo_net_scan_poll` à chaque image, `net_scan_service` de
   `pico/ui.c`) ; Échap l'annule à l'écran. Limite : une nouvelle recherche demandée avant la fin de la précédente
@@ -231,7 +232,7 @@ lectures identiques, ≈ 205 s chacune). Pi de la sonde sous-alimenté pendant t
 |---|---|
 | Après reset (F12 injecté) | ✅ les 2 cœurs `running`, bannière `TANBUG` |
 | BASIC : `GE2ED`, RETURN ×2, `PRINT 6*7` | ✅ `7167 BYTES FREE`, ` 42` |
-| Vidéo | 60,1 images/s ; 22,5 µs au plus sous BASIC, 46,3 µs menu affiché ; 0 ligne rouge |
+| Vidéo | 22,5 µs au plus sous BASIC, 46,3 µs menu affiché ; 0 ligne rouge (le « 60,1 images/s » relevé alors venait d'une mesure imprécise : voir ci-dessous) |
 | Menu F1, panneau « Cassette » | ✅ ligne « Lecture : vitesse normale » affichée et sélectionnable ; fermeture, BASIC inchangé |
 | Clé USB | montée ; compteurs `hcd_rp2040_data_seq_errors`, `msc_recoveries`, `msc_io_errors` à 0 |
 
@@ -246,6 +247,25 @@ lectures identiques, ≈ 205 s chacune). Pi de la sonde sous-alimenté pendant t
 
 La clé porte désormais un `MICROTAN.CFG` de 125 octets (vitesse normale, clavier QWERTY).
 Non essayés : lecture d'une bande `.wav`, chargement `.hex`.
+
+## Essais sur la carte du 2026-11-30 (v0.31.3, sonde distante)
+
+Non-régression, sans écriture sur la clé. Flashé à 200 kHz et vérifié (50,3 s), après sauvegarde des 2 Mio de
+flash (deux lectures identiques).
+
+| Essai | Résultat |
+|---|---|
+| Lecture de `MICROTAN.CFG` au montage | ✅ 125 octets, `cfg_status` = 0 (lu), `bande=normale`, `clavier=qwerty` ; message « Clé USB montée » |
+| Menu F1 | ✅ « Lecture : vitesse normale », « Clavier : QWERTY (US) » |
+| F12 puis BASIC : `GE2ED`, RETURN ×2, `PRINT 6*7` | ✅ `7167 BYTES FREE`, ` 42` |
+| Vidéo | 59,42 à 59,45 images/s sur 3 × 30 s (attendu 59,43 : 37,2 MHz / (1104 × 567)) ; 46,3 µs au plus ; 0 ligne rouge |
+| Compteurs USB | à 0 |
+
+La cadence se mesure avec le compteur de µs du RP2040 (`TIMERAWL`, `0x40054028`) lu dans la même commande
+OpenOCD que `diag_frames` : l'horodatage par le PC, à travers le VPN, fausse le résultat (57,9 à 60,2 relevés).
+
+Non essayés : refus d'un `MICROTAN.CFG` trop long ou illisible, écriture avec cette version, lecture d'une bande
+`.wav`, chargement `.hex`.
 
 ## Tester sans carte (`make test-cosim`)
 
