@@ -57,7 +57,7 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 
 | core | Rôle |
 |---|---|
-| core0 | bus 6502 en bit-bang (`bus.h`, donnée de lecture tenue jusqu'à la descente de PHI2), lots de 15 000 cycles toutes les 20 ms (750 kHz visés ; 731 kHz mesurés, voir les essais du 2026-11-30), TinyUSB, file de touches |
+| core0 | bus 6502 en bit-bang (`bus.h`, donnée de lecture tenue jusqu'à la descente de PHI2), lots de 15 000 cycles toutes les 20 ms (750 kHz visés ; 734 kHz mesurés au repos, 631 kHz pendant la lecture d'une bande, voir les essais en v0.31.5), TinyUSB, file de touches |
 | core1 | DVI 960 × 544 à 60 Hz (372 MHz, 1,30 V), répétition verticale 2 (272 tampons, ~59 µs chacun), 3 plans de couleur encodés 1 bpp, 4 tampons TMDS. Écran de base : 256 lignes doublées, ×3 en largeur ; Colour VDU : `tt_render_planes`, 250 tampons (lignes paires du Télétexte) |
 
 Depuis v0.13.0 (avant : 800 × 480 monochrome à 295,2 MHz, sans répétition verticale). **Variante Colour VDU**
@@ -295,10 +295,30 @@ aux deux vitesses ; le lancement d'un jeu, qui tient RESB bas bien plus longtemp
 par la sonde récupère à chaque fois (5 sur 5) ; impulsion de 255 cycles au lieu de 16 : **0 échec sur 20**, contre
 3 sur 10 avec 16. Corrigé en v0.31.5 (1 024 cycles, vérifié en co-simulation).
 
-**v0.31.5 n'est pas encore flashée** : la carte porte la v0.31.3 (vitesse à 14 %, F12 intermittent).
+La v0.31.3 portait ces deux défauts ; la carte a ensuite reçu la v0.31.5.
 
-Mesures utiles par la sonde : fréquence du 6502 par le décompte libre du Timer 2 de la VIA n° 1 (`t2_counter -
-pending`, différences signées, `TIMERAWL`) ; profil du cœur 0 sans l'arrêter par `DWT_PCSR` (`0xE000101C`).
+## Essais sur la carte du 2026-11-30 (v0.31.5, sonde distante)
+
+Flashée à 200 kHz et vérifiée (49,9 s), après sauvegarde des 2 Mio (deux lectures identiques). Aucune modification
+en RAM pendant ces essais, hors frappes, touches du menu et effacement de la zone de chargement avant les cassettes.
+
+| Essai | Résultat |
+|---|---|
+| Vitesse du 65C02 au repos (TANBUG, son actif), 5 × 5 s | ✅ **733,8 kHz (97,8 %)** ; 105,75 kHz jusqu'à v0.31.4 |
+| Vitesse pendant la lecture d'une bande, 3 × 10 s (`tape.play_cycles`) | ⚠️ **631 kHz (84 %)** |
+| F12 après un jeu : Othello × 25, Invaders, Hangman, Lunar Lander × 5 | ✅ **0 échec sur 40** |
+| `SPACE.WAV` à demi-vitesse, `F,SPACE`, `G400` | ✅ 2 129 octets identiques en 255 s ; le jeu démarre |
+| `SPACE.TAP`, 5 `.HEX`, `OTHELLO.M65` | ✅ chargés et lancés |
+| Clé USB, vidéo | compteurs à 0, 0 ligne rouge, 46,3 µs au plus |
+
+Non essayés : son à l'oreille, image HDMI, clavier USB physique, variante Colour VDU (vitesse non mesurée).
+
+**Mesurer la vitesse par la sonde** : au démarrage, `t2_counter - pending` de la VIA n° 1 décompte au rythme du
+65C02 ; lire compteur, `pending`, compteur dans une même commande et écarter le relevé si le compteur a changé, ne
+compter que les intervalles de moins de 30 ms, horodater avec `TIMERAWL` (`0x40054028`). Sans ces précautions les
+résultats varient de ± 20 %. La méthode ne marche plus quand la VIA est mise à jour à chaque cycle (après une
+lecture de cassette) ; pendant la lecture, utiliser `tape.play_cycles`. Profil du cœur 0 sans l'arrêter :
+`DWT_PCSR` (`0xE000101C`).
 
 ## Tester sans carte (`make test-cosim`)
 
