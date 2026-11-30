@@ -44,7 +44,7 @@ VIA, RAM jusqu'à `$1FFF`), `-DMT_TANEX_ROM=…` (défaut `roms/mt65/tanex.rom`)
 1. **Fermer les 4 positions du micro-interrupteur `SWITCH1`** : elles relient IRQB, RESB et NMIB du
    65C02 aux GPIO25/26/27 (et le son). Sans cela, ni clavier ni reset.
 2. Maintenir BOOTSEL, brancher l'USB, copier `build/pico/microtan.uf2` sur le lecteur `RPI-RP2`.
-3. Écran HDMI (800×480 à 60 Hz), clavier USB (QWERTY US), UART 115200 bauds sur GPIO28/29 (messages).
+3. Écran HDMI (960×544 à 60 Hz), clavier USB (QWERTY US), UART 115200 bauds sur GPIO28/29 (messages).
 
 Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 
@@ -57,8 +57,8 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 
 Depuis v0.13.0 (avant : 800 × 480 monochrome à 295,2 MHz, sans répétition verticale). **Variante Colour VDU**
 (`make firmware-vdu`, `-DMT_COLOUR_VDU=ON`) : TANBUG V3B, Colour VDU affichée au démarrage, **F2** bascule entre
-les deux écrans ; le menu F1 bascule sur l'écran de base. **Le mode 960 × 544 n'a pas encore été essayé avec ce
-firmware sur la carte** (validé par le Telestrat sur la même carte et le même écran).
+les deux écrans ; le menu F1 bascule sur l'écran de base. Mode 960 × 544 essayé sur la carte le
+2026-10-02 (voir « Essais sur la carte du 2026-10-02 »).
 
 ### Traits rouges (v0.9.4)
 
@@ -108,15 +108,19 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   `uniteN=CHEMIN`, `lectureN=1`, `secteursN=9|10`, `reseau=HÔTE[:PORT]`, `wifi=SSID`, `wifi_mdp=MOT`,
   `clavier=azerty|qwerty` ;
   commentaires et clés inconnues conservés.
-- **Page « Réseau » du menu F1** : serveur TNFS, Wi-Fi (liste des réseaux visibles par le modem, Entrée sur le champ Wi-Fi) et mot de passe, par `osd_netcfg.h` du socle ; enregistrés dans MICROTAN.CFG (`reseau=`, `wifi=`, `wifi_mdp=`), montage relancé aussitôt. **Non essayée sur carte.**
+- **Page « Réseau » du menu F1** : serveur TNFS, Wi-Fi (liste des réseaux visibles par le modem, Entrée sur le champ Wi-Fi) et mot de passe, par `osd_netcfg.h` du socle ; enregistrés dans MICROTAN.CFG (`reseau=`, `wifi=`, `wifi_mdp=`), montage relancé aussitôt. La recherche des
+  réseaux ne bloque pas (`neo_net_scan_start` puis `neo_net_scan_poll` à chaque image, `net_scan_service` de
+  `pico/ui.c`) ; Échap l'annule à l'écran. Limite : une nouvelle recherche demandée avant la fin de la précédente
+  affiche « modem absent ou occupé ». **Non essayée sur carte.**
 - **Réseau `net:`** : serveur TNFS par le modem Wi-Fi **Neo6502picowifi** (Pico W) branché sur le hub USB
   (`neo_cdc_serial.c`, `neo_esp_at.h`, `neo_dgram_serial.h`, `neo_tnfs.h` du socle ; port TNFS du modem s'il
-  existe, sinon UDP par commandes AT ; voir `docs/RESEAU-NEO6502.md` de reload-emulator). Montage bloquant,
-  une tentative par branchement du modem, si `reseau=` est donné. **Non essayé sur carte.**
+  existe, sinon UDP par commandes AT ; voir `docs/RESEAU-NEO6502.md` de Neo6502Socle). Montage par `neo_net` du
+  socle, sans bloquer (quelques octets lus par image) ; les échanges de fichiers restent bloquants. Une tentative
+  par branchement du modem, si `reseau=` est donné. **Non essayé sur carte.**
 - **Son** (option CMake `MT_SOUND`, ON) : carte Bulldog, 2 × AY-3-8910 en `$BC00-$BC03` à 750 kHz ; sortie PWM
   sur GPIO20 par `audio.c` du socle (22 050 Hz, échantillons à la fréquence réelle de la PWM,
   `audio_pwm_rate_q8`). `audio_init` tourne sur le **cœur 0** (reload : cœur 1) car l'IRQ DMA d'`audio.c` appelle
-  `memset` en flash. Haut-parleur : position « son » de `SWITCH1` fermée. **Non essayé sur carte.**
+  `memset` en flash. Haut-parleur : position « son » de `SWITCH1` fermée. Essayé sur la carte le 2026-10-02.
 - IRQ : GPIO25 suit le drapeau clavier ; NMI (`$BFF1`) : GPIO27 bas pendant 2 cycles, 8 cycles après l'écriture.
 - Reset : RESB bas pendant 16 cycles au démarrage (bus servi sans effet de bord).
 

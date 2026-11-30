@@ -200,13 +200,22 @@ static void net_save(void)
     if (net_inited) neo_net_retry(&net);
 }
 
-/* Recherche des réseaux Wi-Fi : bloquante, lancée une image après l'affichage de « Recherche… » */
+/* Recherche des réseaux Wi-Fi : sans blocage (neo_net_scan_start, puis neo_net_scan_poll à chaque image) */
 static void net_scan_service(void)
 {
-    neo_wifi_ap_t ap[NEO_WIFI_AP_MAX];
-    int n = net_inited ? neo_net_scan(&net, ap, NEO_WIFI_AP_MAX) : -1;
-    if (n < 0) osd_netcfg_scan_failed(&menu.nc);
-    else osd_netcfg_set_aps(&menu.nc, ap, n);
+    static bool started;
+    osd_netcfg_t *c = &menu.nc;
+    if (!osd_netcfg_scan_pending(c)) { started = false; return; }     /* pas demandée, ou annulée par Échap */
+    if (!started) {
+        if (net_inited && neo_net_scan_start(&net, c->ap, NEO_WIFI_AP_MAX)) started = true;
+        else { osd_netcfg_scan_failed(c); dirty = true; }
+        return;
+    }
+    int n = neo_net_scan_poll(&net);
+    if (n == NEO_NET_SCAN_PENDING) return;
+    started = false;
+    if (n < 0) osd_netcfg_scan_failed(c);
+    else osd_netcfg_set_aps(c, c->ap, n);
     dirty = true;
 }
 
@@ -427,8 +436,7 @@ void ui_poll(void)
     }
     usb_poll();
     net_poll();
-    static bool scan_shown;                     /* « Recherche… » affiché : la recherche part à l'appel suivant */
-    if (scan_shown && osd_netcfg_scan_pending(&menu.nc)) { scan_shown = false; net_scan_service(); }
+    net_scan_service();
     while (menu_key_head != menu_key_tail) {
         int k = menu_keys[menu_key_head % 16];
         menu_key_head++;
@@ -444,5 +452,5 @@ void ui_poll(void)
         static uint32_t last;
         if (diag_frames - last >= 30) { last = diag_frames; dirty = true; }
     }
-    if (draw() && osd_netcfg_scan_pending(&menu.nc)) scan_shown = true;
+    draw();
 }
