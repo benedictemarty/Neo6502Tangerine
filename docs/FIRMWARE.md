@@ -9,8 +9,13 @@ make pico-deps      # PicoDVI (fork vsladkov, commit 7e15fb8) dans pico/lib, cor
 make firmware       # build/pico/microtan.uf2 (pico-sdk 2.2.0 dans ~/pico-sdk, TinyUSB 0.21.0, arm-none-eabi-gcc)
 ```
 
-TinyUSB : 0.21.0, pris dans `~/neo-deps/tinyusb-0.21` ou `~/reload-emulator/platforms/rp2040/lib/tinyusb`
-(`-DPICO_TINYUSB_PATH=…` sinon) ; la 0.18.0 du pico-sdk 2.2.0 n'est plus utilisée.
+TinyUSB : 0.21.0 ; la 0.18.0 du pico-sdk 2.2.0 n'est plus utilisée. `make tinyusb` (lancé par `make firmware`)
+copie `~/neo-deps/tinyusb-0.21`, sinon la TinyUSB de Neo6502Socle (`TINYUSB_SRC=…` pour une autre source), dans
+`build/tinyusb` et y applique `patches/tinyusb-data-seq.sh` du socle ; la source n'est pas modifiée
+(`-DPICO_TINYUSB_PATH=…` pour une autre copie). Sans ce correctif, une erreur de séquence de données de l'hôte USB
+arrête la carte (`panic("Data Seq Error")`, constaté par le socle avec clavier et clé derrière le hub) ; avec, la
+commande échoue et `msc_app.c` réinitialise la clé puis recommence (3 essais). `make test-tinyusb` vérifie que le
+firmware le contient. **Non essayé sur la carte avec ce firmware.**
 
 SDK : 2.2.0 par défaut ; le firmware compile aussi avec le 1.5.1 des autres projets Neo6502
 (`make firmware-sdk15`, SDK et TinyUSB de reload-emulator).

@@ -12,6 +12,8 @@ SOCLE_TAG ?= socle-2026-11-11-29
 CORE_SRC = src/microtan.c $(SOCLE)/src/chips/via6522.c src/bulldog.c src/mpvdu.c src/teletext.c src/tandos.c src/tape.c
 CORE_DEP = $(CORE_SRC) src/microtan.h src/bulldog.h src/mpvdu.h src/teletext.h src/tandos.h src/tape.h $(SOCLE)/SOCLE
 CORE_INC = -I$(SOCLE)/src/chips -I$(SOCLE)/src/systems -I$(SOCLE)/src
+# TinyUSB 0.21.0 copiée dans le projet, avec le correctif Data Seq du socle : scripts/fetch_tinyusb.sh.
+TINYUSB = $(BUILD)/tinyusb
 # Menu OSD et disquettes par neo_storage (socle : osd.h, neo_storage.h)
 MENU_SRC = src/disks.c src/mt_menu.c src/wavfile.c src/tapfile.c
 MENU_DEP = $(MENU_SRC) src/disks.h src/mt_menu.h src/wavfile.h src/tapfile.h
@@ -20,7 +22,7 @@ PICO_SDK15_PATH ?= $(HOME)/Projets/Neo6502Socle/platforms/rp2040/lib/pico-sdk
 PICO_TINYUSB15_PATH ?= $(HOME)/Projets/Neo6502Socle/platforms/rp2040/lib/tinyusb
 BUILD   := build
 
-.PHONY: test-version test-menu tnfsd all references roms socle test-core1 firmware-vdu test-teletext host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
+.PHONY: tinyusb test-tinyusb test-version test-menu tnfsd all references roms socle test-core1 firmware-vdu test-teletext host firmware firmware-sdk15 pico-deps cosim test test-roms test-core test-via test-hid test-scale test-host test-golden test-cosim clean
 
 all: test
 
@@ -96,13 +98,18 @@ test-scale: $(BUILD)/test_scale
 pico-deps:
 	./scripts/fetch_pico_deps.sh
 
-# Firmware RP2040 : ignoré (SKIP) si pico-sdk, PicoDVI ou arm-none-eabi-gcc manquent.
-firmware: $(SOCLE)/SOCLE
-	@if [ -d "$(PICO_SDK_PATH)" ] && [ -f pico/lib/PicoDVI/software/libdvi/CMakeLists.txt ] && command -v arm-none-eabi-gcc >/dev/null; then \
+$(TINYUSB)/NEO_PATCH: scripts/fetch_tinyusb.sh $(SOCLE)/SOCLE
+	./scripts/fetch_tinyusb.sh
+
+tinyusb: $(TINYUSB)/NEO_PATCH
+
+# Firmware RP2040 : ignoré (SKIP) si pico-sdk, PicoDVI, TinyUSB ou arm-none-eabi-gcc manquent.
+firmware: $(SOCLE)/SOCLE $(TINYUSB)/NEO_PATCH
+	@if [ -d "$(PICO_SDK_PATH)" ] && [ -f pico/lib/PicoDVI/software/libdvi/CMakeLists.txt ] && [ -f $(TINYUSB)/NEO_PATCH ] && command -v arm-none-eabi-gcc >/dev/null; then \
 		cmake -S pico -B $(PICO_BUILD) -G Ninja -DPICO_SDK_PATH=$(PICO_SDK_PATH) >/dev/null \
 		&& { ninja -C $(PICO_BUILD) > $(BUILD)/pico-ninja.log 2>&1 || { tail -20 $(BUILD)/pico-ninja.log; echo "FAIL  firmware (journal : $(BUILD)/pico-ninja.log)"; exit 1; }; } \
 		&& echo "PASS  firmware compilé ($(PICO_BUILD)/microtan.uf2)"; \
-	else echo "SKIP  firmware (pico-sdk, PicoDVI ou arm-none-eabi-gcc absent : make pico-deps)"; fi
+	else echo "SKIP  firmware (pico-sdk, PicoDVI, TinyUSB ou arm-none-eabi-gcc absent : make pico-deps)"; fi
 
 # Le firmware doit aussi compiler avec le pico-sdk 1.5.1 (SKIP s'il est absent).
 firmware-sdk15: $(SOCLE)/SOCLE
@@ -127,9 +134,12 @@ test-core1: firmware firmware-vdu
 	./tests/test_core1_flash.sh
 	ELF=$(BUILD)/pico-vdu/microtan.elf ./tests/test_core1_flash.sh
 
+test-tinyusb: firmware firmware-vdu
+	./tests/test_tinyusb.sh
+
 # Variante Colour VDU (TANBUG V3B, F2 bascule d'écran).
-firmware-vdu: $(SOCLE)/SOCLE
-	@if [ -d "$(PICO_SDK_PATH)" ] && [ -f pico/lib/PicoDVI/software/libdvi/CMakeLists.txt ] && command -v arm-none-eabi-gcc >/dev/null; then \
+firmware-vdu: $(SOCLE)/SOCLE $(TINYUSB)/NEO_PATCH
+	@if [ -d "$(PICO_SDK_PATH)" ] && [ -f pico/lib/PicoDVI/software/libdvi/CMakeLists.txt ] && [ -f $(TINYUSB)/NEO_PATCH ] && command -v arm-none-eabi-gcc >/dev/null; then \
 		cmake -S pico -B $(BUILD)/pico-vdu -G Ninja -DPICO_SDK_PATH=$(PICO_SDK_PATH) -DMT_COLOUR_VDU=ON >/dev/null \
 		&& { ninja -C $(BUILD)/pico-vdu > $(BUILD)/pico-vdu-ninja.log 2>&1 || { tail -20 $(BUILD)/pico-vdu-ninja.log; echo "FAIL  firmware Colour VDU"; exit 1; }; } \
 		&& echo "PASS  firmware Colour VDU compilé ($(BUILD)/pico-vdu/microtan.uf2)"; \
@@ -150,7 +160,7 @@ test-golden: $(BUILD)/mt_host
 test-version:
 	./tests/test_version.sh
 
-test: test-version test-roms test-core test-teletext test-menu test-via test-hid test-scale test-host test-golden test-cosim test-core1 firmware-sdk15
+test: test-version test-roms test-core test-teletext test-menu test-via test-hid test-scale test-host test-golden test-cosim test-core1 test-tinyusb firmware-sdk15
 
 clean:
 	rm -rf $(BUILD)

@@ -22,7 +22,7 @@ troisième est réglé en v0.6.2 (TinyUSB 0.21.0).
 | 4 | `PICO_HEAP_SIZE=0x5800` | ajouté en v0.6.1 | ✅ |
 | 5 | code par cycle en RAM | `run_cycles`, `mt_*`, `via_*`, rendu de ligne : `.time_critical` / `__not_in_flash_func` | ✅ |
 | 6 | donnée de lecture tenue jusqu'à la descente de PHI2 ; PIO par défaut | donnée tenue (v0.6.1) ; bus en **bit-bang SIO** | ✅ / **écart** : le bit-bang permet la co-simulation par `cosim_bb` de Phosphoneo sans modification (le PIO du socle permettrait aussi `mt_tick` à chaque cycle) ; 750 kHz laisse ≈ 390 cycles RP2040 par cycle 6502 |
-| 7 | TinyUSB 0.21.0, énumération 512, etc. | TinyUSB **0.21.0** (`~/neo-deps/tinyusb-0.21`, sinon celui de reload ; v0.6.2), `CFG_TUH_ENUMERATION_BUFSIZE` 512 (v0.6.1) ; clavier seul | ✅ ; pour la clé USB (TANDOS, `.TAP`) : montage hors rappels, délai par transfert, tables par emplacement |
+| 7 | TinyUSB 0.21.0, énumération 512, etc. | TinyUSB **0.21.0** (v0.6.2), copiée dans `build/tinyusb` avec le correctif `tinyusb-data-seq.sh` du socle (v0.29.0, `scripts/fetch_tinyusb.sh`), `CFG_TUH_ENUMERATION_BUFSIZE` 512 (v0.6.1) ; clavier seul | ✅ ; pour la clé USB (TANDOS, `.TAP`) : montage hors rappels, délai par transfert, tables par emplacement |
 | 8 | son : horloge fractionnaire, mélange entier | `audio.c` et `ay38910psg.h` du socle (`socle-2026-10-01-4`, `scripts/fetch_socle.sh`) ; horloge fractionnaire (`audio_pwm_rate_q8`), mélange entier des 2 AY | ✅ ; `audio_init` sur le cœur 0 (écart : son IRQ appelle `memset` en flash) |
 | 9 | démarrage sans clé ; Pause → firmware Neo6502 | pas de clé ; pas de multiboot | Pause/multiboot à faire |
 | 10 | sonde SWD : protocole commun | pas encore d'essai sur carte | à suivre |

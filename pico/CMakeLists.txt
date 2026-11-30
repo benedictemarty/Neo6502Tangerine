@@ -6,15 +6,14 @@ cmake_minimum_required(VERSION 3.13)
 if (NOT DEFINED ENV{PICO_SDK_PATH} AND NOT DEFINED PICO_SDK_PATH)
     set(PICO_SDK_PATH $ENV{HOME}/pico-sdk)
 endif()
-# TinyUSB 0.21.0 (règle commune Neo6502 : pilote hôte RP2040 corrigé) plutôt que la 0.18.0 du pico-sdk 2.2.0 ;
+# TinyUSB 0.21.0 (règle commune Neo6502 : pilote hôte RP2040 corrigé) plutôt que la 0.18.0 du pico-sdk 2.2.0 :
+# copie du projet avec le correctif Data Seq du socle (scripts/fetch_tinyusb.sh, make tinyusb) ;
 # -DPICO_TINYUSB_PATH=… pour une autre copie.
 if (NOT DEFINED PICO_TINYUSB_PATH AND NOT DEFINED ENV{PICO_TINYUSB_PATH})
-    foreach(dir $ENV{HOME}/neo-deps/tinyusb-0.21 $ENV{HOME}/Projets/Neo6502Socle/platforms/rp2040/lib/tinyusb)
-        if (EXISTS ${dir}/src/tusb.h)
-            set(PICO_TINYUSB_PATH ${dir})
-            break()
-        endif()
-    endforeach()
+    get_filename_component(PICO_TINYUSB_PATH ${CMAKE_CURRENT_LIST_DIR}/../build/tinyusb ABSOLUTE)
+    if (NOT EXISTS ${PICO_TINYUSB_PATH}/NEO_PATCH)
+        message(FATAL_ERROR "TinyUSB corrigée absente : make tinyusb")
+    endif()
 endif()
 set(PICO_BOARD olimex_neo6502)
 set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/boards)

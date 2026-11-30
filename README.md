@@ -2,7 +2,7 @@
 
 Projet d'émulation du **Tangerine Microtan 65** pour le Neo6502.
 
-**État (v0.28.0)** :
+**État (v0.29.0)** :
 
 - **Essayé sur la carte Olimex Neo6502** : le vrai W65C02 exécute TANBUG, le BASIC Microsoft de TANEX et les jeux
   du menu F1, clavier USB (jusqu'à v0.9.x) ; HDMI 960 × 544, son (carte Bulldog), Colour VDU (variante
@@ -31,6 +31,7 @@ make roms         # copie les ROMs dans roms/ et extrait le jeu MAME mt65
 make host         # exécutable PC (exige ~/Phosphoneo, voir docs/HOST.md)
 make pico-deps    # PicoDVI pour le firmware
 make socle        # briques du socle Neo6502Socle à l'étiquette épinglée (son)
+make tinyusb      # TinyUSB 0.21.0 du projet, corrigée (fait par make firmware)
 make firmware     # build/pico/microtan.uf2 pour la carte (voir docs/FIRMWARE.md)
 make test         # versions, ROMs, cœur, clavier, mise à l'échelle, mt_host, golden MAME, co-simulation du firmware
 ```
