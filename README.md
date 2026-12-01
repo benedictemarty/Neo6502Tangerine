@@ -2,7 +2,7 @@
 
 Projet d'émulation du **Tangerine Microtan 65** pour le Neo6502.
 
-**État (v0.33.1)** :
+**État (v0.33.2)** :
 
 - **Vitesse sur la carte** (v0.32.1, 2026-12-01) : **750 kHz**, au repos comme pendant la lecture d'une cassette
   (v0.31.5 : 734 et 631 kHz ; jusqu'à v0.31.4 : 14 %).
@@ -16,8 +16,8 @@ Projet d'émulation du **Tangerine Microtan 65** pour le Neo6502.
   avec une somme de la ROM calculée par le BASIC (3 passes justes).
 - **Enregistrement sur cassette** (v0.33.0, essayé sur la carte le 2026-12-01) : 8 enregistrements relus à
   l'identique, 6502 à **741-744 kHz** pendant l'écriture (329 en v0.32.1), plus de plantage USB. ⚠️ Limites : après un
-  échange de clé abandonné, la clé reste illisible jusqu'au redémarrage de la carte (provoqué par des délais
-  forcés, cause inconnue) ; ouvrir un enregistrement prend ≈ 4,4 s ; rien n'est garanti sur la clé avant l'arrêt de
+  échange de clé abandonné, la clé elle-même cesse de répondre jusqu'au redémarrage de la carte (provoqué par des
+  délais forcés ; le reste du bus répond, cause inconnue) ; ouvrir un enregistrement prend ≈ 4,4 s ; rien n'est garanti sur la clé avant l'arrêt de
   l'enregistrement par le menu. Détail dans `docs/FIRMWARE.md`.
 - **Testé sur PC ou en co-simulation, pas encore sur la carte** : disquettes TANDOS (`.img`, WD1793), serveur TNFS
   `net:` (modem Wi-Fi), page « Réseau » du menu F1.

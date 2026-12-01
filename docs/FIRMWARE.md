@@ -481,15 +481,30 @@ Sauvegarde préalable de la flash (deux lectures identiques, contenait la v0.32.
 | Délais d'échange de la clé forcés très courts (firmware d'essai, **lectures** seulement) | ✅ plus de plantage : 15 échanges abandonnés et 10 reprises, les deux cœurs tournent |
 | La clé est-elle relisible ensuite, au délai normal ? | ❌ **non**, jusqu'au redémarrage de la carte |
 
-**Clé illisible après un abandon.** Relevé à cœurs suspendus (instantanés cohérents) : le pilote adresse la bonne
-clé, le bon point de terminaison, avec les bons tampons ; la clé répond NAK à la commande et à l'étape finale de
-**chaque** requête de contrôle de la reprise (réinitialisation Bulk-Only, puis deux CLEAR_FEATURE), indéfiniment.
-Un redémarrage de la carte (réinitialisation du bus) la rend de nouveau lisible, vérifié trois fois ; aucun
-débranchement n'a été nécessaire. Constaté avec un délai de 20 µs seulement (la série s'arrête au premier échec),
-reprise au délai normal ou abrégée comme les échanges : **un dépassement réel d'une seconde n'a pas été essayé**.
-**Je ne sais pas** si la faute est celle de la clé ou du pilote (par exemple en présence du transfert permanent du
-modem sur le point de terminaison partagé) ; une version plus récente de TinyUSB ou une réinitialisation du port
-par la reprise seraient à essayer.
+**Clé illisible après un abandon : étudiée le 2026-12-02 (v0.33.0, firmwares d'essai à délai réglable par SWD).**
+
+| Essai | Résultat |
+|---|---|
+| Requêtes de la reprise une à une sur une clé saine, sans abandon (réinitialisation Bulk-Only, CLEAR_FEATURE IN et OUT, reprise complète) | ✅ chacune réussit en 3 à 11 ms, la clé reste lisible |
+| Délai d'échange forcé à 20, 100, 250, 400, 600, 900 µs, correctif du socle | ❌ clé bloquée dans les 6 cas (série arrêtée par sa limite de temps) |
+| Même essai à 20, 400, 1 300 µs avec l'abandon de TinyUSB `3174e76` (amont) | ❌ clé bloquée dans les 3 cas : **même résultat** |
+| `GET_STATUS` pendant le blocage : hub, modem, deux périphériques HID | ✅ répondent en 5 ms ; lecture du descripteur du hub réussie |
+| `GET_STATUS` à la clé pendant le blocage | ❌ aucune réponse après 1 s |
+| Redémarrage de la carte (réinitialisation du bus) | ✅ clé de nouveau lisible, sans débranchement (5 fois) |
+
+**Conclusion** : le pilote et le bus sont sains ; **c'est la clé qui cesse de répondre** (même sur son point de
+terminaison de contrôle) dès qu'un transfert a été abandonné, quelle que soit l'implémentation de l'abandon. Les
+instantanés à cœurs suspendus montraient déjà le bon appareil, le bon point de terminaison et les bons tampons.
+**Je ne sais pas pourquoi cette clé se bloque** (firmware de la clé ? paquet tronqué par l'arrêt de la transaction ?).
+Non essayé : un dépassement réel d'une seconde (je ne sais pas en provoquer un), une autre clé. À noter : lors du
+plantage d'origine (v0.32.1), le premier dépassement de délai est survenu **sans abandon préalable** : la clé a
+d'elle-même cessé de répondre plus d'une seconde pendant l'écriture, ce qui laisse penser qu'elle était lente
+(entretien interne de sa mémoire flash) et qu'un délai plus long aurait pu éviter l'abandon.
+
+**Remèdes possibles, non faits** (touchent le socle, partagé avec d'autres projets) : (1) un délai d'échange plus
+long, au moins pour les écritures, de façon à abandonner moins souvent ; (2) en dernier recours de la reprise,
+réinitialiser ou couper le courant du port du hub (`hub_port_reset`/alimentation du port, nouvelle énumération,
+remontage de FatFs, fichiers ouverts perdus) : invasif, et dépend du hub ; (3) essayer une autre clé.
 
 **Après la série** : firmware v0.33.0 reflashé et vérifié (`SPACE.TAP` conforme, compteurs à 0). Onze fichiers
 `K7_001.WAV` à `K7_011.WAV` (environ 24 Mo, dont `K7_010.WAV` de 9,4 Mo laissé ouvert par erreur d'un script puis
