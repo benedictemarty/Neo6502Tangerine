@@ -4,6 +4,14 @@
 
 #include <string.h>
 
+/* Appelées par la boucle du bus (td_tick à chaque cycle, td_peek quand le 6502 exécute la ROM de la carte) :
+ * en RAM sur le RP2040. */
+#ifdef MT_PICO
+#define TD_HOT __attribute__((section(".time_critical.tandos")))
+#else
+#define TD_HOT
+#endif
+
 /* ---- Deux images .img vues comme un fichier MFM_DISK double face (oric_dsk.h) : en-tête de 256 octets,
  * pistes de 6 400 octets, face 0 puis face 1 ---- */
 
@@ -153,17 +161,12 @@ void td_reset(tandos *t)
     t->hld_idle = 0;
 }
 
-bool td_owns(uint16_t addr)
-{
-    return (addr >= 0xA800 && addr < 0xBC00) || (addr & 0xFFF0) == 0xBF90;
-}
-
 static uint8_t status(const tandos *t)
 {
     return (uint8_t)((t->control & 0x3E) | (t->fdc.drq ? 0x80 : 0) | (t->hld ? 0x40 : 0) | (t->fdc.intrq ? 1 : 0));
 }
 
-uint8_t td_peek(const tandos *t, uint16_t addr)
+TD_HOT uint8_t td_peek(const tandos *t, uint16_t addr)
 {
     if (addr >= 0xA800 && addr < 0xB800) return t->rom[addr & 0x0FFF];
     if (addr >= 0xB800 && addr < 0xBC00) return t->ram[addr & 0x03FF];
@@ -177,7 +180,7 @@ uint8_t td_peek(const tandos *t, uint16_t addr)
     }
 }
 
-uint8_t td_read(tandos *t, uint16_t addr)
+TD_HOT uint8_t td_read(tandos *t, uint16_t addr)
 {
     if (addr >= 0xBF90 && addr <= 0xBF93)
         return wd1793_read(&t->fdc, (uint8_t)(addr & 3));
@@ -205,7 +208,7 @@ void td_write(tandos *t, uint16_t addr, uint8_t value)
     if (addr == 0xBF94 || addr == 0xBF96) control_w(t, value);
 }
 
-void td_tick(tandos *t)
+TD_HOT void td_tick(tandos *t)
 {
     if (t->fdc.state == WD1793_IDLE || t->fdc.state == WD1793_CPU) {   /* rien à faire : ne pas compter */
         t->us_acc = 0;
@@ -217,11 +220,6 @@ void td_tick(tandos *t)
     uint32_t us = 0;
     while (t->us_acc >= 3) { t->us_acc = (uint8_t)(t->us_acc - 3); us++; }
     if (us) wd1793_tick_n(&t->fdc, us);
-}
-
-bool td_irq(const tandos *t)
-{
-    return (t->control & 1) && t->fdc.intrq;
 }
 
 td_image *td_unit(tandos *t, int unit)

@@ -23,7 +23,10 @@ typedef struct {
 } mpvdu;
 
 void    mv_init(mpvdu *v);
-bool    mv_owns(uint16_t addr);                      /* $A000-$A7FF */
+static inline bool mv_owns(uint16_t addr)            /* $A000-$A7FF */
+{
+    return (addr & 0xF800) == MV_BASE;
+}
 uint8_t mv_read(const mpvdu *v, uint16_t addr);      /* sans effet de bord */
 void    mv_write(mpvdu *v, uint16_t addr, uint8_t value);
 /* En ligne : appelées par le rendu (cœur 1 du RP2040, qui ne doit rien exécuter en flash). */

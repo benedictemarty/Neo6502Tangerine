@@ -746,6 +746,139 @@ static void test_tape_half(void)
     CHECK(t.ended && cycles >= 100 * 1500 && cycles < 100 * 1500 + 38);
 }
 
+/* Échantillon courant tenu sans division de 64 bits : toujours celui de la formule exacte. */
+typedef struct { const mt_tape *t; long reads, wrong; } index_check;
+
+static bool index_src(void *ctx, uint32_t index, int16_t *sample)
+{
+    index_check *c = ctx;
+    c->reads++;
+    if (index != (uint32_t)(c->t->play_cycles * c->t->read_rate / (TP_CLOCK_HZ << c->t->half))) c->wrong++;
+    *sample = (index & 1) ? 20000 : -20000;
+    return true;
+}
+
+static void test_tape_index(void)
+{
+    static const uint32_t rates[] = { 1, 1000, 8000, 11025, 22050, 44100, 48000, 96000, 192000, TP_RATE_MAX };
+    mt_tape t;
+    uint32_t seed = 1;
+    for (unsigned r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+        index_check c = { &t, 0, 0 };
+        tp_init(&t);
+        tp_insert(&t, index_src, &c, rates[r]);
+        tp_play(&t);
+        for (int i = 0; i < 3000000; i++) {
+            tp_tick(&t, false);
+            seed = seed * 1103515245u + 12345u;
+            if ((seed >> 16) % 200000 == 0) tp_set_half(&t, !t.half);   /* en cours de lecture */
+        }
+        CHECK(c.reads > 75000 && c.wrong == 0);
+    }
+    tp_init(&t);
+    tp_insert(&t, tape_src, NULL, TP_RATE_MAX + 1);             /* fréquence inutilisable : pas de bande */
+    tp_play(&t);
+    CHECK(!t.read && !t.playing);
+}
+
+/* Chemin court de mt_read et mt_write : même résultat et même état que le chemin complet. */
+static void fast_setup(mt_machine *x, int config, tandos *card)
+{
+    static uint8_t tanex_rom[MT_TANEX_ROM_SIZE], td_rom[TD_ROM_SIZE];
+    for (int i = 0; i < MT_TANEX_ROM_SIZE; i++) tanex_rom[i] = (uint8_t)(i * 7);
+    for (int i = 0; i < TD_ROM_SIZE; i++) td_rom[i] = (uint8_t)(i * 3);
+    mt_init(x, rom, charset, 0x400);
+    if (config >= 1) mt_enable_tanex(x, tanex_rom);
+    if (config == 2 || config == 4) mt_enable_tanram(x);
+    if (config >= 3) mt_enable_colour_vdu(x);
+    if (config == 4) { mt_enable_sound(x, 0, NULL, NULL); mt_enable_tandos(x, card, td_rom); }
+    if (config == 5) mt_init(x, rom, charset, 0x10000);          /* RAM jusqu'aux cartes */
+    x->chunky = true;
+}
+
+static void test_fast_path(void)
+{
+    static mt_machine a, b;
+    static tandos ca, cb;
+    setup();                                                     /* remplit rom et charset */
+    for (int config = 0; config <= 5; config++) {
+        fast_setup(&a, config, &ca);
+        fast_setup(&b, config, &cb);
+        for (uint32_t addr = 0; addr < 0x10000; addr++) {
+            uint8_t v = (uint8_t)(addr * 11 + (addr >> 8));
+            mt_write(&a, (uint16_t)addr, v);
+            mt_write_io(&b, (uint16_t)addr, v);
+        }
+        long wrong = 0;
+        for (uint32_t addr = 0; addr < 0x10000; addr++)
+            if (mt_read(&a, (uint16_t)addr) != mt_read_io(&b, (uint16_t)addr)) wrong++;
+        CHECK(wrong == 0);
+        CHECK(!memcmp(a.mem, b.mem, sizeof a.mem) && !memcmp(a.chunky_cell, b.chunky_cell, sizeof a.chunky_cell));
+        CHECK(a.chunky == b.chunky && !memcmp(&a.cvdu, &b.cvdu, sizeof a.cvdu) &&
+              !memcmp(a.rom, b.rom, sizeof a.rom) && !memcmp(a.tanex_rom, b.tanex_rom, sizeof a.tanex_rom));
+        CHECK(config != 4 || !memcmp(ca.ram, cb.ram, sizeof ca.ram));
+        CHECK(a.ram_fast <= MT_FAST_END && a.ram_fast <= (a.tanram ? MT_RAM_MAX : a.ram_size));
+    }
+    /* Amorce d'instantané : le chemin court s'efface (code servi à la place de la RAM, fin sur une lecture). */
+    static uint8_t stub[MT_BOOT_LEN];
+    const mt_cpu_regs regs = { .pc = 0x0300, .s = 0xF0 };
+    fast_setup(&a, 1, &ca);
+    mt_snapshot_arm_boot(&a, &regs, stub);
+    CHECK(mt_read(&a, MT_BOOT_BASE) == 0xA2);                    /* LDX # de l'amorce */
+    CHECK(mt_read(&a, 0xFFFC) == (MT_BOOT_BASE & 0xFF));
+    (void)mt_read(&a, 0xFFFD);
+    (void)mt_read(&a, 0x0300);                                   /* le 6502 atteint le jeu */
+    CHECK(a.boot_code == NULL);
+}
+
+/* Carte son à échéances : mêmes échantillons, aux mêmes cycles, que le calcul cycle par cycle. */
+static int ref_got, bd_got;
+static uint8_t ref_value, bd_value;
+static void bd_catch(uint8_t s, void *u) { (void)u; bd_got++; bd_value = s; }
+
+static void test_sound_events(void)
+{
+    static const uint32_t rates[] = { 22050u * 256u, 5644801u, 44100u * 256u + 77u, 7500u * 256u, 750000u * 256u, 0 };
+    static bulldog b, ref;
+    uint32_t seed = 7;
+    for (unsigned r = 0; r < sizeof rates / sizeof rates[0]; r++) {
+        uint32_t rate = rates[r], acc = 0, ticks = 0;
+        bd_init(&b, rate, bd_catch, NULL);
+        bd_init(&ref, 0, NULL, NULL);                            /* puces de référence, avancées à la main */
+        long wrong = 0, samples_seen = 0;
+        for (int i = 0; i < 1500000; i++) {
+            seed = seed * 1103515245u + 12345u;
+            if ((seed >> 16) % 97 == 0) {
+                uint16_t addr = (uint16_t)(0xBC00 + ((seed >> 8) & 3));
+                uint8_t v = (uint8_t)((addr & 1) ? seed >> 3 : (seed >> 3) & 15);
+                bd_write(&b, addr, v);
+                bd_write(&ref, addr, v);
+            }
+            if (i == 700000) { bd_reset(&b); bd_reset(&ref); acc = ticks = 0; }
+            bd_got = ref_got = 0;
+            bd_tick(&b);
+            ticks = (ticks + 1) & 127;
+            if ((ticks & 63) == 0) {
+                ay38910psg_tick_channels(&ref.ay[0]);
+                ay38910psg_tick_channels(&ref.ay[1]);
+                if (ticks == 0) {
+                    ay38910psg_tick_envelope_generator(&ref.ay[0]);
+                    ay38910psg_tick_envelope_generator(&ref.ay[1]);
+                }
+            }
+            if (rate) {
+                acc += rate;
+                if (acc >= 256u * BD_CLOCK_HZ) { acc -= 256u * BD_CLOCK_HZ; ref_got = 1; ref_value = bd_sample(&ref); }
+            }
+            if (bd_got != ref_got || (ref_got && bd_value != ref_value)) wrong++;
+            samples_seen += ref_got;
+        }
+        CHECK(wrong == 0);
+        CHECK(!rate || samples_seen > 10000);
+        CHECK(bd_sample(&b) == bd_sample(&ref));
+    }
+}
+
 static void test_tanram(void)
 {
     setup();
@@ -838,6 +971,9 @@ int main(void)
     test_hexfile();
     test_tape();
     test_tape_half();
+    test_tape_index();
+    test_fast_path();
+    test_sound_events();
     test_tanram();
     test_m65_conventions();
     test_real_rom();

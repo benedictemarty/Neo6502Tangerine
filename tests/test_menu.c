@@ -497,6 +497,14 @@ static void test_wav(void)
     CHECK(neo_file_open(&f, NEO_VOL_USB, "K7.WAV", NEO_READ));
     CHECK(!wv_open(&r, neo_file_read_cb, &f, f.size));
     neo_file_close(&f);
+    /* Fréquence au-delà de WV_RATE_MAX : la cassette ne saurait pas la suivre. */
+    files[0] = (neo_mem_file_t){ "K7.WAV", w8, sizeof w8, 0 };
+    w8[24] = 0x41; w8[25] = 0x42; w8[26] = 0x0F;                       /* 1 000 001 */
+    CHECK(neo_file_open(&f, NEO_VOL_USB, "K7.WAV", NEO_READ));
+    CHECK(!wv_open(&r, neo_file_read_cb, &f, f.size));
+    w8[24] = 0x40;                                                     /* 1 000 000 : acceptée */
+    CHECK(wv_open(&r, neo_file_read_cb, &f, f.size) && r.rate == 1000000);
+    neo_file_close(&f);
 }
 
 static void type_text(const char *x) { for (; *x; x++) mm_key(&mm, *x); }

@@ -10,6 +10,15 @@
 #define MT_HOT
 #endif
 
+/* Étendue de la RAM servie par le chemin court de mt_read et mt_write. */
+static void update_ram_fast(mt_machine *m)
+{
+    uint32_t end = m->ram_size;
+    if (m->tanram && end >= 0x2000)                 /* TANRAM prolonge alors la RAM sans trou */
+        end = MT_RAM_MAX;
+    m->ram_fast = end < MT_FAST_END ? end : MT_FAST_END;
+}
+
 void mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint32_t ram_size)
 {
     memset(m, 0, sizeof(*m));
@@ -22,6 +31,7 @@ void mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint32_t
     if (ram_size < MT_VRAM_BASE + MT_VRAM_SIZE)
         ram_size = MT_VRAM_BASE + MT_VRAM_SIZE;
     m->ram_size = ram_size;
+    update_ram_fast(m);
     mt_reset(m);
 }
 
@@ -67,6 +77,7 @@ void mt_enable_tandos(mt_machine *m, tandos *t, const uint8_t *rom)
 void mt_enable_tanram(mt_machine *m)
 {
     m->tanram = true;
+    update_ram_fast(m);
 }
 
 void mt_attach_tape(mt_machine *m, mt_tape *t)
@@ -81,6 +92,7 @@ void mt_enable_tanex(mt_machine *m, const uint8_t *rom)
         memcpy(m->tanex_rom, rom, MT_TANEX_ROM_SIZE);
     if (m->ram_size < MT_TANEX_RAM_END)
         m->ram_size = MT_TANEX_RAM_END;
+    update_ram_fast(m);
     for (int i = 0; i < 2; i++) {
         /* VIA unique du socle, réglée comme MAME (golden) : compteurs qui décomptent dès la mise sous
          * tension (mooncresta lit T1/T2 jamais écrits ; non mesuré sur le vrai circuit) et latch T1 à
@@ -163,7 +175,7 @@ MT_HOT uint8_t mt_peek(const mt_machine *m, uint16_t addr)
     return 0xFF;
 }
 
-MT_HOT uint8_t mt_read(mt_machine *m, uint16_t addr)
+MT_HOT uint8_t mt_read_io(mt_machine *m, uint16_t addr)
 {
     if (m->boot_code) {
         if (addr == 0xFFFD && m->boot_vector >= 0) {               /* vecteur servi une fois */
@@ -191,7 +203,7 @@ MT_HOT uint8_t mt_read(mt_machine *m, uint16_t addr)
     return mt_peek(m, addr);
 }
 
-MT_HOT void mt_write(mt_machine *m, uint16_t addr, uint8_t value)
+MT_HOT void mt_write_io(mt_machine *m, uint16_t addr, uint8_t value)
 {
     if (m->sound && addr >= 0xBC00 && addr <= 0xBC03) {
         bd_write(&m->snd, addr, value);
@@ -233,36 +245,13 @@ MT_HOT void mt_key(mt_machine *m, uint8_t ascii)
     m->kbd_int = true;
 }
 
-MT_HOT bool mt_irq(const mt_machine *m)
-{
-    return m->kbd_int || (m->tanex && (m->via[0].irq_line || m->via[1].irq_line)) ||
-           (m->disk && td_irq(m->disk));
-}
-
 MT_HOT bool mt_tick(mt_machine *m, int cycles)
 {
-    if (m->tanex)
-        for (int i = 0; i < cycles; i++) {
-            via_tick(&m->via[0]);
-            via_tick(&m->via[1]);
-            if (m->tape) {                              /* cassette : PB7 -> bande, bande -> CB2 */
-                bool in = tp_tick(m->tape, via_get_pb7(&m->via[0]));
-                if (in != m->via[0].cb2_in) via_set_cb2_input(&m->via[0], in);
-            }
-        }
-    if (m->sound)
-        for (int i = 0; i < cycles; i++)
-            bd_tick(&m->snd);
-    if (m->disk)
-        for (int i = 0; i < cycles; i++)
-            td_tick(m->disk);
-    if (m->nmi_countdown < 0)
-        return false;
-    m->nmi_countdown -= cycles;
-    if (m->nmi_countdown > 0)
-        return false;
-    m->nmi_countdown = -1;
-    return true;
+    bool nmi = false;
+    for (int i = 0; i < cycles; i++)
+        if (mt_cycle(m))
+            nmi = true;
+    return nmi;
 }
 
 /* Ligne d'un caractère chunky : 4 bandes de 4 lignes, 2 blocs de 4 pixels par bande (00 vide, 01 gauche,

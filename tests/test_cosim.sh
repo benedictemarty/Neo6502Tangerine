@@ -44,5 +44,29 @@ else
     echo "SKIP  jeux du menu (firmware construit sans les 14 jeux)"
 fi
 
+# Budget de vitesse : à 750 kHz et 372 MHz, un cycle 6502 laisse 496 cycles au RP2040, vidéo et USB compris.
+# Estimation de la co-simulation (v0.31.5 : 493 au repos, 521 bande en lecture, alors que la carte plafonnait à
+# 734 et 631 kHz) : la marge garde de quoi absorber la contention de la SRAM et les lectures de la clé.
+# La bande est simulée en écrivant dans les variables du firmware (mt_tape et wv_reader : décalages ci-dessous).
+sym() { arm-none-eabi-nm "$1" | awk -v n="$2" '$3 == n || index($3, n ".") == 1 { print $1; exit }'; }
+# cost JOURNAL MAXIMUM FLASH : coût et instructions en flash par cycle 6502 sous les seuils, sur 10 lots au moins.
+cost() { awk -F', ' -v max="$2" -v flash="$3" '/^MESURE : [0-9]+ lot/ { split($1, a, " "); ok = a[3] >= 10 && $2 + 0 > 0 && $2 + 0 <= max && $3 + 0 <= flash }
+         END { exit !ok }' "$1"; }
+for elf in "$ELF" "$ROOT/build/pico-vdu/microtan.elf"; do
+    v=base; [[ "$elf" == */pico-vdu/* ]] && v="Colour VDU"
+    [ -e "$elf" ] || { echo "SKIP  budget de vitesse $v ($elf absent)"; continue; }
+    run=$(sym "$elf" run_cycles); tape=$(sym "$elf" tape); wav=$(sym "$elf" tape_wav); wvs=$(sym "$elf" wv_sample)
+    "$COSIM" "$elf" 1400000 --mesure "$run" --mesure-depuis 1000000 2>"$TMP/repos.log"
+    check "firmware $v : au repos, au plus 300 cycles RP2040 par cycle 6502 et rien en flash" cost "$TMP/repos.log" 300 0
+    t=$((16#$tape)); w=$((16#$wav))
+    "$COSIM" "$elf" 1400000 --mesure "$run" --mesure-depuis 1000000 \
+        --poke 900000:$((w+12)):0xFFFFFFFF --poke 900000:$((w+540)):0x100000 --poke 900000:$t:$((16#$wvs | 1)) \
+        --poke 900000:$((t+4)):$w --poke 900000:$((t+8)):11025 --poke 900000:$((t+12)):1 2>"$TMP/bande.log"
+    check "firmware $v : la bande simulée est lue (30 cycles de plus qu'au repos au moins)" \
+        awk -F', ' '/^MESURE : [0-9]+ lot/ { c[FILENAME == ARGV[1]] = $2 + 0 } END { exit !(c[1] > 0 && c[0] >= c[1] + 30) }' "$TMP/repos.log" "$TMP/bande.log"
+    check "firmware $v : bande en lecture, au plus 380 cycles et moins d'une instruction en flash par cycle" cost "$TMP/bande.log" 380 1
+    grep "^MESURE" "$TMP/repos.log" "$TMP/bande.log" | sed 's/^.*MESURE : /      /'
+done
+
 echo "---- co-simulation : $pass réussi(s), $fail échec(s)"
 [ "$fail" -eq 0 ]

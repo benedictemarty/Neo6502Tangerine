@@ -14,6 +14,7 @@
 #define TP_CLOCK_HZ    750000u
 #define TP_POLL_HZ     20000u          /* MAME : TIMER read_cassette */
 #define TP_THRESHOLD   2294            /* 0,07 x 32767 */
+#define TP_RATE_MAX    1000000u        /* échantillons par seconde acceptés en lecture */
 
 /* Échantillon `index` de la bande (-32768..32767) ; false : fin de bande. */
 typedef bool (*tp_read_fn)(void *ctx, uint32_t index, int16_t *sample);
@@ -26,6 +27,9 @@ typedef struct {
     uint32_t    read_rate;
     bool        playing, ended;
     uint64_t    play_cycles;        /* cycles depuis le départ de la bande */
+    /* Échantillon courant tenu à jour sans division de 64 bits (trop lente à 20 kHz sur le RP2040) :
+     * index x (TP_CLOCK_HZ << half) + index_rem = index_cycles x read_rate. */
+    uint32_t    index, index_rem, index_cycles;
     uint32_t    poll_acc;
     bool        level;              /* dernier niveau envoyé sur CB2 */
     bool        half;               /* lecture à demi-vitesse (tp_set_half) */

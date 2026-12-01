@@ -70,12 +70,21 @@ typedef struct tandos {
 
 void    td_init(tandos *t, const uint8_t *rom);
 void    td_reset(tandos *t);
-bool    td_owns(uint16_t addr);                     /* $A800-$BBFF, $BF90-$BF9F */
 uint8_t td_peek(const tandos *t, uint16_t addr);
 uint8_t td_read(tandos *t, uint16_t addr);
 void    td_write(tandos *t, uint16_t addr, uint8_t value);
 void    td_tick(tandos *t);                         /* un cycle de 750 kHz */
-bool    td_irq(const tandos *t);
+
+/* En ligne : appelées par la boucle du bus du RP2040. */
+static inline bool td_owns(uint16_t addr)           /* $A800-$BBFF, $BF90-$BF9F */
+{
+    return (addr >= 0xA800 && addr < 0xBC00) || (addr & 0xFFF0) == 0xBF90;
+}
+
+static inline bool td_irq(const tandos *t)
+{
+    return (t->control & 1) && t->fdc.intrq;
+}
 
 /* Insère une image .img brute (35 à 80 pistes de `sectors` secteurs de 256 octets numérotés depuis 1 ;
  * sectors = 0 : 10, sinon 9, d'après la taille) ; false si la taille ne correspond à aucune géométrie.

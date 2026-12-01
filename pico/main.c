@@ -216,22 +216,28 @@ static int nmi_hold;
 
 static void __no_inline_not_in_flash_func(run_cycles)(uint32_t n)
 {
+    mt_machine *m = &state.mt;
+    bool irq_now = irq_out, nmi_now = nmi_out;  /* en registres pendant le lot */
+    int hold = nmi_hold;
     for (uint32_t i = 0; i < n; i++) {
         bool rnw;
         uint16_t addr = bus_tick(&rnw);
         if (rnw)
-            bus_put_data(mt_read(&state.mt, addr));
+            bus_put_data(mt_read(m, addr));
         else
-            mt_write(&state.mt, addr, bus_get_data());
-        if (mt_tick(&state.mt, 1))             /* après l'accès, comme mt_host et MAME ; NMI de $BFF1 : 2 cycles */
-            nmi_hold = 2;
+            mt_write(m, addr, bus_get_data());
+        if (mt_cycle(m))                        /* après l'accès, comme mt_host et MAME ; NMI de $BFF1 : 2 cycles */
+            hold = 2;
 
-        bool irq = mt_irq(&state.mt);
-        if (irq != irq_out) { irq_out = irq; bus_set_irq(irq); }
-        bool nmi = nmi_hold > 0;
-        if (nmi) nmi_hold--;
-        if (nmi != nmi_out) { nmi_out = nmi; bus_set_nmi(nmi); }
+        bool irq = mt_irq(m);
+        if (irq != irq_now) { irq_now = irq; bus_set_irq(irq); }
+        bool nmi = hold > 0;
+        if (nmi) hold--;
+        if (nmi != nmi_now) { nmi_now = nmi; bus_set_nmi(nmi); }
     }
+    irq_out = irq_now;
+    nmi_out = nmi_now;
+    nmi_hold = hold;
 }
 
 /* Cycles 6502 avec RESB bas : bus servi sans effet de bord (le 65C02 ne fait rien). */

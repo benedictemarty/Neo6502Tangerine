@@ -34,7 +34,9 @@ def ocd(tcl):
     return r.stdout + r.stderr
 
 def screen(s):
-    out = ocd(f'puts "VRAM [read_memory {s["state"] + 0x200:#x} 8 512]"')
+    out = ocd(f'puts "RAM [read_memory {s["diag_layout"]:#x} 32 1]"')       # offset de la RAM 6502 dans state
+    ram = s["state"] + int(next(l for l in out.splitlines() if l.startswith("RAM ")).split()[1], 0)
+    out = ocd(f'puts "VRAM [read_memory {ram + 0x200:#x} 8 512]"')
     line = next(l for l in out.splitlines() if l.startswith("VRAM"))
     v = [int(x, 0) for x in line.split()[1:]]
     return "\n".join("|" + "".join(chr(c) if 32 <= c < 127 else "." for c in v[r*32:r*32+32]) + "|" for r in range(16))

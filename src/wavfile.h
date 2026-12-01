@@ -14,6 +14,7 @@ typedef bool (*wv_read_fn)(void *ctx, uint32_t offset, uint8_t *buf, uint32_t le
 typedef bool (*wv_write_fn)(void *ctx, uint32_t offset, const uint8_t *buf, uint32_t len);
 
 #define WV_BUF  256                 /* lecture : échantillons */
+#define WV_RATE_MAX 1000000u        /* fréquence refusée au-delà (cassette : TP_RATE_MAX) */
 #define WV_WBUF 4096                /* écriture : octets (la clé est synchronisée à chaque écriture) */
 
 typedef struct {

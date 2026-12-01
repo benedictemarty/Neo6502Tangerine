@@ -38,6 +38,14 @@ Telestrat validé sur la carte et l'écran de bmarty), avec la répétition vert
 3 plans de couleur (règle 1). L'écran de base y gagne une mise à l'échelle exacte (×3, ×2) ; le budget par tampon
 double (~59 µs). Le choix 800 × 480 (point 3 ci-dessus) est donc remplacé.
 
+## Révision (v0.32.0, 2026-12-01) : coût d'un cycle
+
+La vitesse moyenne exacte (point 2) demande qu'un lot tienne dans 20 ms avec de la marge pour l'USB. Les fonctions
+du chemin de chaque cycle sont désormais développées dans la boucle du bus, avec un chemin court pour la RAM et la
+ROM ; les circuits sans événement à un cycle donné ne coûtent qu'un décompte. La co-simulation estime ce coût
+(`--mesure`) et un test le borne (voir docs/FIRMWARE.md, « Coût d'un cycle »). Contrepartie : `mt_machine` a ses
+champs chauds avant la RAM 6502, que les outils lisent à `state + diag_layout[0]`.
+
 ## Conséquences
 
 - Vérifié sans carte : RAM `$0000-$03FF` du firmware identique à `mt_host` (donc à MAME) après

@@ -123,13 +123,13 @@ firmware-sdk15: $(SOCLE)/SOCLE
 
 $(BUILD)/mt_cosim: tests/cosim/mt_cosim.c $(PHOSPHONEO)/src/neo/cosim_bb.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
 	@mkdir -p $(BUILD)
-	$(CC) -std=gnu11 -O2 -I$(PHOSPHONEO)/include -I$(LOCI_EMUL_DIR)/src -o $@ $^ $(LOCI_EMUL_DIR)/libemul.a -lpthread -lm
+	$(CC) -std=gnu11 -O2 -I$(PHOSPHONEO)/include -I$(LOCI_EMUL_DIR)/src -Wl,--wrap=emul_step_once -o $@ $^ $(LOCI_EMUL_DIR)/libemul.a -lpthread -lm
 
 cosim:
 	@if [ -f "$(LOCI_EMUL_DIR)/libemul.a" ]; then $(MAKE) --no-print-directory $(BUILD)/mt_cosim; \
 	else echo "SKIP  mt_cosim ($(LOCI_EMUL_DIR)/libemul.a absent)"; fi
 
-test-cosim: firmware cosim $(BUILD)/mt_host
+test-cosim: firmware firmware-vdu cosim $(BUILD)/mt_host
 	./tests/test_cosim.sh
 
 test-core1: firmware firmware-vdu

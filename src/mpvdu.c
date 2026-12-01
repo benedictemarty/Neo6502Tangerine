@@ -3,6 +3,13 @@
 
 #include <string.h>
 
+/* Accès du 6502 à la RAM vidéo (défilement de TANBUG V3B) : en RAM sur le RP2040. */
+#ifdef MT_PICO
+#define MV_HOT __attribute__((section(".time_critical.mpvdu")))
+#else
+#define MV_HOT
+#endif
+
 /* Masques d'écriture du MC6845 (MAME mc6845.cpp, register_w). */
 static const uint8_t reg_mask[18] = {
     0xFF, 0xFF, 0xFF, 0xFF, 0x7F, 0x1F, 0x7F, 0x7F, 0xFF, 0x1F, 0x7F, 0x1F, 0x3F, 0xFF, 0x3F, 0xFF, 0x00, 0x00,
@@ -13,12 +20,7 @@ void mv_init(mpvdu *v)
     memset(v, 0, sizeof *v);
 }
 
-bool mv_owns(uint16_t addr)
-{
-    return (addr & 0xF800) == MV_BASE;
-}
-
-uint8_t mv_read(const mpvdu *v, uint16_t addr)
+MV_HOT uint8_t mv_read(const mpvdu *v, uint16_t addr)
 {
     if ((addr & 0xFFF0) == MV_CRTC) {
         if (!(addr & 1))
@@ -31,7 +33,7 @@ uint8_t mv_read(const mpvdu *v, uint16_t addr)
     return v->ram[addr & (MV_SIZE - 1)];
 }
 
-void mv_write(mpvdu *v, uint16_t addr, uint8_t value)
+MV_HOT void mv_write(mpvdu *v, uint16_t addr, uint8_t value)
 {
     v->ram[addr & (MV_SIZE - 1)] = value;
     if ((addr & 0xFFF0) == MV_CRTC) {

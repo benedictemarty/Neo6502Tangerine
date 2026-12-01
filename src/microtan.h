@@ -47,38 +47,46 @@
 #define MT_TANEX_ROM_BASE 0xC000
 #define MT_TANEX_ROM_SIZE 0x3800
 #define MT_TANEX_RAM_END  0x2000
+#define MT_FAST_END      0xA000      /* au-delà, des cartes recouvrent la RAM (Colour VDU, TANDOS, son) */
+
+/* Fonctions du chemin de chaque cycle : toujours développées chez l'appelant (en RAM sur le RP2040). */
+#define MT_INLINE static inline __attribute__((always_inline))
 
 typedef struct {
-    uint8_t  mem[0x10000];          /* RAM (seule la zone < ram_size est utilisée) */
-    uint8_t  rom[MT_ROM_SIZE];
-    uint8_t  charset[MT_CHARSET_SIZE];
-    uint8_t  chunky_cell[MT_VRAM_SIZE]; /* mode chunky mémorisé à l'écriture de chaque cellule */
-    uint32_t ram_size;
-    bool     tanram;                /* carte TANRAM : RAM $2000-$BBFF */
-    bool     chunky;                /* mode chunky courant */
-    uint8_t  kbd_ascii;
-    bool     kbd_absent;            /* pas de clavier : $BFF3 lit $7F (connecteur vide de MAME) */
-    bool     kbd_int;               /* drapeau d'interruption clavier (ligne IRQ) */
-    uint8_t  keypad_col;
-    int      nmi_countdown;         /* < 0 : aucune NMI en attente */
+    /* Champs lus à chaque cycle en tête : le Cortex-M0+ n'adresse directement que les premiers octets d'une
+     * structure (31 pour un octet, 124 pour un mot) ; derrière les 64 Ko de RAM, chaque accès demandait de
+     * calculer l'adresse. */
     bool     tanex;                 /* carte TANEX présente */
-    uint8_t  tanex_rom[MT_TANEX_ROM_SIZE];
-    via6522_t via[2];               /* VIA n° 1 ($BFC0), n° 2 ($BFE0) */
-    uint8_t  acia_command, acia_control;
-    bool     colour_vdu;            /* Colour VDU de Mousepacket présente ($A000-$A7FF) */
-    mpvdu    cvdu;
     bool     sound;                 /* carte son Bulldog présente */
-    bulldog  snd;
+    bool     kbd_int;               /* drapeau d'interruption clavier (ligne IRQ) */
+    bool     chunky;                /* mode chunky courant */
+    bool     tanram;                /* carte TANRAM : RAM $2000-$BBFF */
+    bool     colour_vdu;            /* Colour VDU de Mousepacket présente ($A000-$A7FF) */
+    bool     kbd_absent;            /* pas de clavier : $BFF3 lit $7F (connecteur vide de MAME) */
+    uint8_t  kbd_ascii;
+    uint8_t  keypad_col;
+    uint8_t  acia_command, acia_control;
+    uint32_t ram_size;
+    uint32_t ram_fast;              /* RAM sans recouvrement depuis $0000 : accès par le chemin court */
+    const uint8_t *boot_code;       /* amorce d'instantané active (voir plus bas), NULL sinon */
+    int      nmi_countdown;         /* < 0 : aucune NMI en attente */
     mt_tape *tape;                  /* cassette de TANEX (fournie par l'appelant), NULL : aucune */
     tandos  *disk;                  /* carte TANDOS (fournie par l'appelant), NULL : absente */
+    via6522_t via[2];               /* VIA n° 1 ($BFC0), n° 2 ($BFE0) */
+    bulldog  snd;
     /* Amorce de démarrage d'un instantané sur un vrai 6502 (voir snapshot.h) : vecteur de reset servi,
      * code servi en lecture seule, octet de pile restauré quand le 6502 atteint exit_pc. */
     int32_t  boot_vector;           /* < 0 : vecteur de la ROM */
-    const uint8_t *boot_code;
     uint16_t boot_base, boot_len;
     int32_t  boot_exit;             /* adresse dont la lecture termine l'amorce ; < 0 : inactive */
     uint16_t boot_restore_addr;
     uint8_t  boot_restore_val;
+    uint8_t  mem[0x10000];          /* RAM (seule la zone < ram_size est utilisée) */
+    uint8_t  rom[MT_ROM_SIZE];
+    uint8_t  charset[MT_CHARSET_SIZE];
+    uint8_t  chunky_cell[MT_VRAM_SIZE]; /* mode chunky mémorisé à l'écriture de chaque cellule */
+    uint8_t  tanex_rom[MT_TANEX_ROM_SIZE];
+    mpvdu    cvdu;
 } mt_machine;
 
 void    mt_init(mt_machine *m, const uint8_t *rom, const uint8_t *charset, uint32_t ram_size);
@@ -96,13 +104,70 @@ void    mt_enable_tandos(mt_machine *m, tandos *t, const uint8_t *rom);
 /* Branche la cassette sur la VIA n° 1 de TANEX (PB7 -> sortie, entrée -> CB2). */
 void    mt_attach_tape(mt_machine *m, mt_tape *t);
 
-uint8_t mt_read(mt_machine *m, uint16_t addr);   /* accès CPU, avec effets de bord */
 uint8_t mt_peek(const mt_machine *m, uint16_t addr); /* lecture sans effet de bord */
-void    mt_write(mt_machine *m, uint16_t addr, uint8_t value);
+/* Accès hors du chemin court (E/S, cartes, amorce) : appeler mt_read et mt_write. */
+uint8_t mt_read_io(mt_machine *m, uint16_t addr);
+void    mt_write_io(mt_machine *m, uint16_t addr, uint8_t value);
+
+/* Lecture par le 6502, avec effets de bord. */
+MT_INLINE uint8_t mt_read(mt_machine *m, uint16_t addr)
+{
+    if (!m->boot_code) {                    /* RAM et ROM : la quasi-totalité des accès */
+        if (addr < m->ram_fast)
+            return m->mem[addr];
+        if (addr >= MT_TANEX_ROM_BASE) {
+            if (addr >= MT_ROM_BASE)
+                return m->rom[addr - MT_ROM_BASE];
+            if (m->tanex)
+                return m->tanex_rom[addr - MT_TANEX_ROM_BASE];
+        }
+    }
+    return mt_read_io(m, addr);
+}
+
+MT_INLINE void mt_write(mt_machine *m, uint16_t addr, uint8_t value)
+{
+    if (addr < m->ram_fast) {
+        m->mem[addr] = value;
+        if ((uint32_t)(addr - MT_VRAM_BASE) < MT_VRAM_SIZE)
+            m->chunky_cell[addr - MT_VRAM_BASE] = m->chunky;
+        return;
+    }
+    mt_write_io(m, addr, value);
+}
 
 void    mt_key(mt_machine *m, uint8_t ascii);    /* frappe clavier ASCII */
-bool    mt_irq(const mt_machine *m);             /* ligne IRQ : clavier, VIA, ACIA (actif = true) */
-bool    mt_tick(mt_machine *m, int cycles);      /* avance le temps ; true si une NMI doit être émise */
+
+/* Ligne IRQ : clavier, VIA, TANDOS (actif = true). */
+MT_INLINE bool mt_irq(const mt_machine *m)
+{
+    return m->kbd_int || (m->tanex && (m->via[0].irq_line || m->via[1].irq_line)) ||
+           (m->disk && td_irq(m->disk));
+}
+
+/* Un cycle du 6502 pour les circuits ; true si une NMI doit être émise. */
+MT_INLINE bool mt_cycle(mt_machine *m)
+{
+    if (m->tanex) {
+        via_tick(&m->via[0]);
+        via_tick(&m->via[1]);
+        mt_tape *t = m->tape;
+        if (t) {                                /* cassette : PB7 -> bande, bande -> CB2 */
+            bool in = t->playing || t->write ? tp_tick(t, via_get_pb7(&m->via[0])) : t->level;
+            if (in != m->via[0].cb2_in) via_set_cb2_input(&m->via[0], in);
+        }
+    }
+    if (m->sound)
+        bd_tick(&m->snd);
+    if (m->disk)
+        td_tick(m->disk);
+    if (m->nmi_countdown < 0 || --m->nmi_countdown > 0)
+        return false;
+    m->nmi_countdown = -1;
+    return true;
+}
+
+bool    mt_tick(mt_machine *m, int cycles);      /* avance de `cycles` cycles ; true si une NMI est due */
 
 /* Rendu 256x256, un octet par pixel (0 ou 1). */
 void    mt_render(const mt_machine *m, uint8_t *pixels);

@@ -22,9 +22,26 @@ void bd_init(bulldog *b, uint32_t sample_rate_q8, bd_sample_fn on_sample, void *
     for (int i = 0; i < 2; i++)
         ay38910psg_init(&b->ay[i], &(ay38910psg_desc_t){ .type = AY38910PSG_TYPE_8910, .magnitude = 1.0f });
     b->sample_rate_q8 = sample_rate_q8;
-    b->on_sample = on_sample;
+    b->on_sample = sample_rate_q8 ? on_sample : 0;
+    b->sample_step = sample_rate_q8 ? 256u * BD_CLOCK_HZ / sample_rate_q8 : 0;
     b->user = user;
     bd_reset(b);
+}
+
+/* Cycles avant le prochain échantillon, juste après le précédent (sample_acc < sample_rate_q8) : le reste de
+ * la division de 256 x 750 000 par la fréquence évite de diviser ici. */
+BD_HOT static uint32_t next_sample(const bulldog *b)
+{
+    uint32_t n = b->sample_step;
+    return b->sample_acc + n * b->sample_rate_q8 >= 256u * BD_CLOCK_HZ ? n : n + 1;
+}
+
+/* Intervalle suivant : jusqu'au prochain multiple de 64 cycles ou au prochain échantillon. */
+BD_HOT static void plan(bulldog *b)
+{
+    uint32_t n = 64 - (b->ticks & 63);
+    if (b->on_sample && b->to_sample < n) n = b->to_sample;
+    b->span = b->wait = n;
 }
 
 void bd_reset(bulldog *b)
@@ -33,6 +50,8 @@ void bd_reset(bulldog *b)
     ay38910psg_reset(&b->ay[1]);
     b->ticks = 0;
     b->sample_acc = 0;
+    b->to_sample = b->on_sample ? next_sample(b) : 0;
+    plan(b);
 }
 
 BD_HOT uint8_t bd_read(bulldog *b, uint16_t addr)
@@ -56,9 +75,10 @@ BD_HOT uint8_t bd_sample(const bulldog *b)
 
 /* Même cadence que l'Oric de reload (AY cadencé comme le processeur) : canaux tous les 64 cycles,
  * enveloppe tous les 128. */
-BD_HOT void bd_tick(bulldog *b)
+BD_HOT void bd_event(bulldog *b)
 {
-    b->ticks = (b->ticks + 1) & 127;
+    uint32_t done = b->span;
+    b->ticks = (b->ticks + done) & 127;
     if ((b->ticks & 63) == 0) {
         ay38910psg_tick_channels(&b->ay[0]);
         ay38910psg_tick_channels(&b->ay[1]);
@@ -68,10 +88,14 @@ BD_HOT void bd_tick(bulldog *b)
         }
     }
     if (b->on_sample) {
-        b->sample_acc += b->sample_rate_q8;
-        if (b->sample_acc >= 256u * BD_CLOCK_HZ) {
-            b->sample_acc -= 256u * BD_CLOCK_HZ;
+        b->to_sample -= done;
+        if (b->to_sample == 0) {
+            /* sample_acc = reste après l'échantillon : (cycles x fréquence) en trop sur 256 x 750 000. */
+            uint32_t n = next_sample(b);
+            b->sample_acc = b->sample_acc + n * b->sample_rate_q8 - 256u * BD_CLOCK_HZ;
+            b->to_sample = next_sample(b);
             b->on_sample(bd_sample(b), b->user);
         }
     }
+    plan(b);
 }

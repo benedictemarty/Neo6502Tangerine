@@ -57,7 +57,7 @@ Revenir au firmware Neo6502 : recopier son `.uf2` de la même façon.
 
 | core | Rôle |
 |---|---|
-| core0 | bus 6502 en bit-bang (`bus.h`, donnée de lecture tenue jusqu'à la descente de PHI2), lots de 15 000 cycles toutes les 20 ms (750 kHz visés ; 734 kHz mesurés au repos, 631 kHz pendant la lecture d'une bande, voir les essais en v0.31.5), TinyUSB, file de touches |
+| core0 | bus 6502 en bit-bang (`bus.h`, donnée de lecture tenue jusqu'à la descente de PHI2), lots de 15 000 cycles toutes les 20 ms (750 kHz), TinyUSB, file de touches ; vitesse : voir « Coût d'un cycle » |
 | core1 | DVI 960 × 544 à 60 Hz (372 MHz, 1,30 V), répétition verticale 2 (272 tampons, ~59 µs chacun), 3 plans de couleur encodés 1 bpp, 4 tampons TMDS. Écran de base : 256 lignes doublées, ×3 en largeur ; Colour VDU : `tt_render_planes`, 250 tampons (lignes paires du Télétexte) |
 
 Depuis v0.13.0 (avant : 800 × 480 monochrome à 295,2 MHz, sans répétition verticale). **Variante Colour VDU**
@@ -134,7 +134,40 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   `audio_pwm_rate_q8`). `audio_init` tourne sur le **cœur 0** (reload : cœur 1) car l'IRQ DMA d'`audio.c` appelle
   `memset` en flash. Haut-parleur : position « son » de `SWITCH1` fermée. Essayé sur la carte le 2026-10-02.
 - IRQ : GPIO25 suit le drapeau clavier ; NMI (`$BFF1`) : GPIO27 bas pendant 2 cycles, 8 cycles après l'écriture.
-- Reset : RESB bas pendant 16 cycles au démarrage (bus servi sans effet de bord).
+- Reset : RESB bas pendant 1 024 cycles (bus servi sans effet de bord ; 16 jusqu'à v0.31.4, trop court).
+
+## Coût d'un cycle (v0.32.0)
+
+À 750 kHz et 372 MHz, le cœur 0 dispose de **496 cycles du RP2040 par cycle 6502**, bus, circuits, USB et partage de
+la mémoire avec la vidéo compris. Estimation par `build/mt_cosim --mesure` (durées des instructions du Cortex-M0+ ;
+la contention de la SRAM et les attentes de la flash ne sont pas modélisées : au repos, la v0.31.5 donnait 493
+estimés pour environ 507 constatés sur la carte, soit 734 kHz) :
+
+| Cas | v0.31.5 | v0.32.0 |
+|---|---|---|
+| Firmware de base, TANBUG au repos | 492,7 | **232,0** |
+| Firmware de base, bande en lecture (hors lectures de la clé) | 521,1 | **298,2** |
+| Variante Colour VDU au repos | 637,0 (soit au mieux 78 % de la vitesse) | **292,0** |
+| Variante Colour VDU, bande en lecture | non mesuré | **358,2** |
+
+Ces chiffres sont des **estimations sur PC** : la v0.32.0 n'a pas été essayée sur la carte.
+
+Ce qui a changé :
+
+- champs lus à chaque cycle placés en tête de `mt_machine` (derrière les 64 Ko de RAM, chaque accès demandait de
+  calculer l'adresse). La RAM 6502 n'est donc plus au début de la structure : la lire à `state + diag_layout[0]`
+  (`tools/carte.py` et la co-simulation le font) ;
+- chemin court pour la RAM et la ROM dans `mt_read` / `mt_write` (E/S, cartes et amorce : `mt_read_io`,
+  `mt_write_io`) ; `mt_cycle` et `mt_irq` développés dans la boucle du bus ;
+- carte son : les cycles sans événement sont seulement décomptés (`bd_event` aux canaux, à l'enveloppe et aux
+  échantillons) ;
+- cassette : appelée seulement en lecture ou en enregistrement, en RAM, sans division de 64 bits ; fréquences
+  `.wav` limitées à 1 MHz ;
+- TANDOS, Colour VDU et lecture WAV : code du chemin de chaque cycle en RAM.
+
+Le 65C02 exécute désormais son lot de 20 ms en environ la moitié du temps, puis attend, horloge à l'état haut (le
+W65C02S est statique). Les phases basses de PHI2 et la capture de la donnée n'ont pas changé (`bus.h`) ; la phase
+haute est plus courte, à vérifier sur la carte.
 
 ## Essais sur la carte (2026-09-30, sonde SWD, `tools/carte.py`)
 
@@ -331,5 +364,7 @@ Phosphoneo (`cosim_bb.c`). Environ 190 pas ARM par cycle 6502, soit ≈ 70 000 c
 | Bannière | `TANBUG` |
 | UART | message de démarrage |
 | Clavier `MFC00` | `MFC00,4C,` |
+| Coût au repos, variantes de base et Colour VDU | au plus 300 cycles estimés par cycle 6502, aucune instruction en flash |
+| Coût pendant une bande simulée (variables du firmware écrites par `--poke`) | au plus 380 cycles, moins d'une instruction en flash par cycle |
 
 Non couvert par la co-simulation : DVI (core1 non lancé), USB réel, temps réel du bit-bang.

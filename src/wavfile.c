@@ -3,6 +3,13 @@
 
 #include <string.h>
 
+/* wv_sample est appelée à 20 kHz pendant la lecture d'une cassette : en RAM sur le RP2040. */
+#ifdef MT_PICO
+#define WV_HOT __attribute__((section(".time_critical.wav")))
+#else
+#define WV_HOT
+#endif
+
 static uint32_t le(const uint8_t *p, int n)
 {
     uint32_t v = 0;
@@ -32,7 +39,7 @@ bool wv_open(wv_reader *r, wv_read_fn read, void *ctx, uint32_t size)
             r->rate = le(fmt + 4, 4);
             r->bits = (uint16_t)le(fmt + 14, 2);
         } else if (!memcmp(c, "data", 4)) {
-            if (!r->rate || !channels || (r->bits != 8 && r->bits != 16)) return false;
+            if (!r->rate || r->rate > WV_RATE_MAX || !channels || (r->bits != 8 && r->bits != 16)) return false;
             r->frame = (uint16_t)(channels * r->bits / 8);
             if (n > size - off) n = size - off;         /* en-tête d'un enregistrement interrompu */
             r->data = off;
@@ -44,7 +51,7 @@ bool wv_open(wv_reader *r, wv_read_fn read, void *ctx, uint32_t size)
     return false;
 }
 
-bool wv_sample(void *ctx, uint32_t index, int16_t *sample)
+WV_HOT bool wv_sample(void *ctx, uint32_t index, int16_t *sample)
 {
     wv_reader *r = ctx;
     if (index >= r->count || r->failed) return false;
