@@ -404,6 +404,42 @@ Flashée et vérifiée (50,0 s) après sauvegarde des 2 Mio (deux lectures ident
 La série F12 de 40 essais n'a pas été rejouée (0 échec en v0.32.0). Non vérifiés : son à l'oreille, image HDMI,
 clavier USB physique, variante Colour VDU, TANDOS, réseau, enregistrement sur cassette.
 
+## Enregistrement sur cassette sur la carte du 2026-12-01 (v0.32.1) : plantage USB
+
+Premier essai de l'enregistrement sur la carte. 1 024 puis 256 octets aléatoires posés en `$0400` par la sonde,
+sauvegardés par la commande `D` d'XBUG pendant un enregistrement du menu F1.
+
+| Essai | Résultat |
+|---|---|
+| Enregistrement rapide (`D400,7FF,ESSAI`), `K7_001.WAV` | ✅ fermé sans erreur |
+| Relecture de `K7_001.WAV` par `F,ESSAI` | ✅ 1 024 octets identiques |
+| Vitesse du 6502 pendant cet enregistrement | ❌ 329 kHz en moyenne (21,9 s émulées en 50 s) |
+| Enregistrement CUTS (`D400,4FF,LENT`), `K7_002.WAV` | ❌ **carte figée** |
+| Pile du cœur 0 après ces écritures | jamais sortie de ses 2 Ko |
+
+**Relevé sur la carte figée** (avant tout reset) : cœur 0 arrêté sur
+`panic("buf_ctrl @ 0x50100080 already available")`, dans l'interruption USB (`epx_switch_ep`) ; compteurs
+`msc_io_errors` 4, `msc_recoveries` 3, erreurs de séquence 0 ; le point de terminaison EPX portait encore un tampon
+de sortie de 31 octets armé (`0xd41f`), la taille d'un paquet de commande SCSI.
+
+**Cause lue dans le code** : un transfert de la clé n'a pas abouti dans le délai d'une seconde de `msc_app.c`
+(socle). La reprise appelle `tuh_msc_abort`, qui compte sur `hcd_edpt_abort_xfer` ; dans TinyUSB 0.21.0, cette
+fonction **n'est pas implémentée** pour le RP2040 (`hcd_rp2040.c`, elle renvoie `false`). La couche supérieure
+libère quand même le point de terminaison, le matériel reste armé, et le transfert suivant provoque le `panic()`.
+**Je ne sais pas pourquoi la clé n'a pas répondu** (clé occupée à écrire, ou autre chose).
+
+D'après le code, tout transfert de la clé dépassant ce délai suivrait le même chemin (lecture, disquette TANDOS,
+`MICROTAN.CFG`) ; observé seulement pendant un enregistrement. Le correctif est à faire dans le socle
+(`tinyusb-data-seq.sh`), partagé avec d'autres projets : **pas encore fait**.
+
+**Lenteur** : chaque écriture de 4 Ko est suivie d'un `f_sync` (`NEO_FATFS_SYNC_DELAY_MS` à 0), dans le lot de
+cycles du 6502. Compteurs depuis le démarrage (`neo_fatfs_stats`, plantage compris) : 381 écritures, 40 ms en
+moyenne ; 381 synchronisations, 98 ms en moyenne, 3,4 s au plus.
+
+**Après `reset run` par la sonde** : clé montée, `MICROTAN.CFG` intact, `SPACE.TAP`, 5 `.HEX`, `OTHELLO.M65` et
+`K7_001.WAV` relus correctement, compteurs à 0. `K7_001.WAV` et `K7_002.WAV` (incomplet) restent sur la clé ; son
+système de fichiers n'a pas pu être contrôlé à distance. La carte est laissée en v0.32.1, sur TANBUG.
+
 ## Tester sans carte (`make test-cosim`)
 
 `build/mt_cosim` exécute `microtan.elf` sur libemul (émulateur RP2040, `~/loci/emul`) face au 65C02 de
