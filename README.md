@@ -2,17 +2,19 @@
 
 Projet d'émulation du **Tangerine Microtan 65** pour le Neo6502.
 
-**État (v0.32.0)** :
+**État (v0.32.1)** :
 
-- **Vitesse sur la carte** (v0.31.5, 2026-11-30) : 734 kHz sur 750 (97,8 %), 631 kHz (84 %) pendant la lecture
-  d'une cassette. Jusqu'à v0.31.4, un défaut le limitait à 14 % et F12 restait parfois sans effet.
-  La v0.32.0 réduit de moitié environ le coût d'un cycle (estimé en co-simulation : 232 cycles du RP2040 sur les
-  496 disponibles, 298 pendant une cassette) ; **pas encore flashée ni mesurée sur la carte**.
+- **Vitesse sur la carte** (v0.32.0, 2026-12-01) : **750 kHz** au repos, le cœur du bus attendant la moitié du
+  temps (v0.31.5 : 734 kHz, 631 pendant une cassette ; jusqu'à v0.31.4 : 14 %). La vitesse pendant une cassette
+  n'a pas été mesurée directement en v0.32.0.
+- **Défaut corrigé en v0.32.1, pas encore flashé** : un jeu dont l'adresse de reprise est dans la boucle clavier de
+  TANBUG (Othello, Lunar Lander) pouvait ne pas démarrer, TANBUG redémarrant à la place. La carte porte la v0.31.5,
+  qui a ce défaut (un chargement sur deux depuis TANBUG au repos).
 - **Essayé sur la carte Olimex Neo6502** : le vrai W65C02 exécute TANBUG, le BASIC Microsoft de TANEX et les jeux
   du menu F1, clavier USB (jusqu'à v0.9.x) ; HDMI 960 × 544, son (carte Bulldog), Colour VDU (variante
   `make firmware-vdu`) et affichage du menu F1 (v0.24.0 / v0.25.0), tous à la vitesse réduite.
   En v0.31.5 (2026-11-30, par la sonde) : clé USB (`MICROTAN.CFG` écrit et relu), `.TAP`, listings `.HEX`, jeu
-  `.M65` de la clé, cassette `.wav` de 1980 à demi-vitesse, F12 (0 échec sur 40).
+  `.M65` de la clé, cassette `.wav` de 1980 à demi-vitesse, F12 (0 échec sur 40) ; rejoués en v0.32.0.
 - **Testé sur PC ou en co-simulation, pas encore sur la carte** : disquettes TANDOS (`.img`, WD1793), serveur TNFS
   `net:` (modem Wi-Fi), enregistrement sur cassette, page « Réseau » du menu F1.
 

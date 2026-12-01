@@ -37,7 +37,8 @@ int mt_snapshot_load_stream(mt_machine *m, mt_snap_read_fn read, void *ctx, uint
  * Démarrage d'un instantané sur un vrai 6502, dont on ne peut pas écrire les registres : après
  * mt_snapshot_load, arme une amorce servie par la machine. Au reset suivant, le vecteur $FFFC pointe sur
  * l'amorce (MT_BOOT_BASE, zone d'E/S libre) : LDX #S / TXS / LDA #P / PHA / LDA #A / LDX #X / LDY #Y /
- * PLP / JMP PC. PHA écrit un octet en $0100+S : il est remis à sa valeur quand le 6502 lit PC.
+ * PLP / JMP PC. PHA écrit un octet en $0100+S : il est remis à sa valeur quand le 6502 lit PC après avoir lu le
+ * JMP (les lectures antérieures de PC, comme celles d'un W65C02 au reset, sont ignorées).
  * Le tampon code (MT_BOOT_LEN octets) doit rester valide jusque-là.
  */
 #define MT_BOOT_BASE 0xBF00

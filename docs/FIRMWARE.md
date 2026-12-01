@@ -150,7 +150,8 @@ estimés pour environ 507 constatés sur la carte, soit 734 kHz) :
 | Variante Colour VDU au repos | 637,0 (soit au mieux 78 % de la vitesse) | **292,0** |
 | Variante Colour VDU, bande en lecture | non mesuré | **358,2** |
 
-Ces chiffres sont des **estimations sur PC** : la v0.32.0 n'a pas été essayée sur la carte.
+Ces chiffres sont des **estimations sur PC**. Sur la carte, la v0.32.0 atteint 750 kHz au repos (voir les essais
+du 2026-12-01).
 
 Ce qui a changé :
 
@@ -167,7 +168,8 @@ Ce qui a changé :
 
 Le 65C02 exécute désormais son lot de 20 ms en environ la moitié du temps, puis attend, horloge à l'état haut (le
 W65C02S est statique). Les phases basses de PHI2 et la capture de la donnée n'ont pas changé (`bus.h`) ; la phase
-haute est plus courte, à vérifier sur la carte.
+haute est plus courte. Sur la carte (v0.32.0), la RAM après démarrage est identique à celle de `mt_host` et les
+essais de fichiers passent.
 
 ## Essais sur la carte (2026-09-30, sonde SWD, `tools/carte.py`)
 
@@ -353,6 +355,34 @@ résultats varient de ± 20 %. La méthode ne marche plus quand la VIA est mise 
 lecture de cassette) ; pendant la lecture, utiliser `tape.play_cycles`. Profil du cœur 0 sans l'arrêter :
 `DWT_PCSR` (`0xE000101C`).
 
+## Essais sur la carte du 2026-12-01 (v0.32.0, sonde distante)
+
+Flashée et vérifiée (50,1 s) après sauvegarde des 2 Mio (deux lectures identiques).
+
+| Essai | Résultat |
+|---|---|
+| RAM `$0000-$1FFF` après démarrage, comparée à `mt_host --tanex` | ✅ 0 octet différent sur 8 192 |
+| Vitesse du 65C02 au repos (TANBUG, son actif), 5 × 5 s | ✅ **749,2 à 751,7 kHz** |
+| Profil du cœur 0 au repos (3 000 relevés) | `sleep_us` 51,4 %, `run_cycles` 44,1 %, son 4,5 % |
+| F12 après un jeu : Othello × 25, Invaders, Hangman, Lunar Lander × 5 | ✅ 0 échec sur 40 (retour à TANBUG seulement vérifié) |
+| `SPACE.WAV` à demi-vitesse, `F,SPACE`, `G400` | ✅ 2 129 octets identiques en 194 s (255 s en v0.31.5) |
+| `SPACE.TAP`, 5 `.HEX` | ✅ chargés et lancés |
+| Othello, jeu intégré (6) et `OTHELLO.M65` (5, plus 1) | ❌ **TANBUG redémarre** au lieu du jeu |
+| Clé USB, vidéo | compteurs à 0, 0 ligne rouge, 46,3 µs au plus |
+
+Non faits : vitesse mesurée directement pendant la cassette, son à l'oreille, image HDMI, clavier USB physique,
+variante Colour VDU.
+
+**Défaut d'Othello (présent depuis le démarrage par l'amorce, corrigé en v0.32.1).** La carte a été remise en
+v0.31.5 pour comparer : échec 2 fois sur 4, puis 3 sur 6. Othello et Lunar Lander reprennent en `$FE05`, dans la
+boucle clavier de TANBUG. Au reset, le W65C02 relit l'adresse où il se trouvait ; le firmware prenait cette lecture
+pour l'arrivée dans le jeu, retirait l'amorce avant qu'elle serve, et TANBUG redémarrait. Vérifié sur la carte avant
+correction : chargement pendant que le 6502 boucle en `$1F00`, 12 réussites sur 12 ; depuis TANBUG au repos, 3 échecs
+sur 6. Les « ✅ » d'`OTHELLO.M65` notés en v0.31.3 et v0.31.5 relevaient donc du hasard. La co-simulation ne le
+voyait pas, le 65C02 de Phosphoneo n'émettant pas ces lectures : `mt_cosim --reset-lecture FE05` les ajoute et
+reproduit l'écran de la carte. Correction : l'adresse de reprise n'est guettée qu'après le `JMP` de l'amorce.
+**La v0.32.1 n'a pas été flashée.**
+
 ## Tester sans carte (`make test-cosim`)
 
 `build/mt_cosim` exécute `microtan.elf` sur libemul (émulateur RP2040, `~/loci/emul`) face au 65C02 de
@@ -364,6 +394,7 @@ Phosphoneo (`cosim_bb.c`). Environ 190 pas ARM par cycle 6502, soit ≈ 70 000 c
 | Bannière | `TANBUG` |
 | UART | message de démarrage |
 | Clavier `MFC00` | `MFC00,4C,` |
+| Othello avec `--reset-lecture FE05` (relecture du W65C02 au reset) | le jeu s'affiche, pas de redémarrage de TANBUG |
 | Coût au repos, variantes de base et Colour VDU | au plus 300 cycles estimés par cycle 6502, aucune instruction en flash |
 | Coût pendant une bande simulée (variables du firmware écrites par `--poke`) | au plus 380 cycles, moins d'une instruction en flash par cycle |
 

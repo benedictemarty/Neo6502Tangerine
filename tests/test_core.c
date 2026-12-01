@@ -240,6 +240,11 @@ static void test_boot_stub(void)
     mt_write(&m, 0x01F0, 0x5A);                          /* octet de pile que PHA écrasera */
     mt_cpu_regs r = { .pc = 0x0234, .p = 0x01, .a = 0x11, .x = 0x22, .y = 0x33, .s = 0xF0 };
     mt_snapshot_arm_boot(&m, &r, code);
+    /* Reset d'un vrai W65C02 : il relit d'abord l'adresse où il se trouvait (ici PC lui-même : Othello et
+     * Lunar Lander reprennent dans la boucle clavier de TANBUG, $FE05), puis la pile, avant le vecteur. */
+    (void)mt_read(&m, 0x0234); (void)mt_read(&m, 0x0234);
+    (void)mt_read(&m, 0x0100); (void)mt_read(&m, 0x01FF); (void)mt_read(&m, 0x01FE);
+    CHECK(mt_peek(&m, 0xBF00) == 0xA2);                  /* amorce toujours armée */
     CHECK(mt_peek(&m, 0xFFFC) == 0x00 && mt_peek(&m, 0xFFFD) == 0xBF);   /* vecteur détourné */
     CHECK(mt_peek(&m, 0xBF00) == 0xA2 && mt_peek(&m, 0xBF01) == 0xF0);   /* LDX #S */
     CHECK(mt_peek(&m, 0xBF04) == 0x31);                                  /* P | B | E */
@@ -249,6 +254,9 @@ static void test_boot_stub(void)
     CHECK(mt_peek(&m, 0xFFFC) == rom[0x7FC]);            /* vecteur servi une seule fois */
     CHECK(mt_peek(&m, 0xBF00) == 0xA2);                  /* amorce toujours là */
     mt_write(&m, 0x01F0, 0x31);                          /* PHA de l'amorce */
+    (void)mt_read(&m, 0x0234);
+    CHECK(mt_peek(&m, 0xBF00) == 0xA2);                  /* PC lu avant le JMP de l'amorce : toujours active */
+    for (uint16_t a = MT_BOOT_BASE; a < MT_BOOT_BASE + 16; a++) (void)mt_read(&m, a);   /* jusqu'à JMP PC */
     (void)mt_read(&m, 0x0233);
     CHECK(mt_peek(&m, 0xBF00) == 0xA2);                  /* $0233 n'est pas PC : amorce active */
     (void)mt_read(&m, 0x0234);                           /* le 6502 atteint PC */
@@ -827,6 +835,7 @@ static void test_fast_path(void)
     CHECK(mt_read(&a, MT_BOOT_BASE) == 0xA2);                    /* LDX # de l'amorce */
     CHECK(mt_read(&a, 0xFFFC) == (MT_BOOT_BASE & 0xFF));
     (void)mt_read(&a, 0xFFFD);
+    for (uint16_t x = MT_BOOT_BASE; x < MT_BOOT_BASE + 16; x++) (void)mt_read(&a, x);
     (void)mt_read(&a, 0x0300);                                   /* le 6502 atteint le jeu */
     CHECK(a.boot_code == NULL);
 }

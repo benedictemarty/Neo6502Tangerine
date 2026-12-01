@@ -40,6 +40,10 @@ if grep -q "MT_GAME_COUNT 14" "$ROOT/build/pico/mt_games.h" 2>/dev/null; then
     check "firmware : F12 après un jeu : TANBUG, écran vidé" bash -c "grep -qx 'TANBUG *' '$TMP/f12.txt' && ! grep -q 'SPACE' '$TMP/f12.txt'"
     # Sur la carte, 16 cycles de RESB bas ne suffisaient pas toujours (3 échecs sur 10), 255 oui (0 sur 20).
     check "firmware : RESET tenu au moins 1 000 cycles (jeu puis F12 : 2 impulsions)" awk '/^RESET : 2 impulsion/ { ok = $(NF-1) >= 1000 } END { exit !ok }' "$TMP/f12.log"
+    # Othello reprend en $FE05, dans la boucle clavier de TANBUG : le W65C02, qui relit au reset l'adresse où il
+    # attendait, désarmait l'amorce avant qu'elle serve (v0.32.0 et avant : TANBUG redémarrait).
+    "$COSIM" "$ELF" 4500000 --reset-lecture FE05 --hid-at 1500000:3A --hid-at 1520000:51 --hid-at 1540000:51 --hid-at 1560000:51 --hid-at 1580000:28 --type-at 1620000:L --screen-text "$TMP/oth.txt" 2>"$TMP/oth.log"
+    check "firmware : Othello démarre même si le 6502 attendait à son adresse de reprise" bash -c "grep -q '^jeu OTHELLO' '$TMP/oth.log' && grep -q 'OTHELLO' '$TMP/oth.txt' && ! grep -q 'TANBUG' '$TMP/oth.txt'"
 else
     echo "SKIP  jeux du menu (firmware construit sans les 14 jeux)"
 fi

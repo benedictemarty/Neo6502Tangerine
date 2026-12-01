@@ -10,6 +10,8 @@
  * postérieures au démarrage est affichée à la fin (le vrai matériel en demande une longue : voir RESET_CYCLES).
  * --hid-at C:CODE : touche USB brute (hexadécimal, ex. 3A = F1) appuyée puis relâchée au cycle C.
  *
+ * --reset-lecture A : au relâchement de RESET, deux lectures de l'adresse A (hexadécimal) avant le vecteur, comme
+ * un vrai W65C02 qui relit l'adresse où il se trouvait (le 65C02 de Phosphoneo n'émet pas ces cycles).
  * --poke C:ADRESSE:VALEUR : mot de 32 bits écrit dans la mémoire du RP2040 au cycle C (16 au plus).
  * --mesure ADRESSE et --mesure-depuis C : coût de la fonction du bus (run_cycles) à partir du cycle C, estimé
  * instruction par instruction avec les durées du Cortex-M0+ (accès SIO en 1 cycle). La contention de la SRAM avec
@@ -100,6 +102,7 @@ int main(int argc, char **argv)
     unsigned long long hid_at[8]; unsigned hid_code[8]; int hid_n = 0, hid_i = 0;
     unsigned long long poke_at[16]; uint32_t poke_addr[16], poke_val[16]; int poke_n = 0, poke_i = 0;
     unsigned long long measure_from = 0;
+    long reset_read = -1;
     for (int i = 3; i + 1 < argc; i += 2) {
         if (!strcmp(argv[i], "--dump-ram")) dump = argv[i + 1];
         else if (!strcmp(argv[i], "--screen-text")) text = argv[i + 1];
@@ -110,6 +113,7 @@ int main(int argc, char **argv)
             hid_code[hid_n++] = (unsigned)strtoul(end + 1, NULL, 16);
         }
         else if (!strcmp(argv[i], "--mesure")) m_addr = (uint32_t)strtoul(argv[i + 1], NULL, 16) & ~1u;
+        else if (!strcmp(argv[i], "--reset-lecture")) reset_read = (long)strtoul(argv[i + 1], NULL, 16) & 0xFFFF;
         else if (!strcmp(argv[i], "--mesure-depuis")) measure_from = strtoull(argv[i + 1], NULL, 0);
         else if (!strcmp(argv[i], "--poke") && poke_n < 16) {          /* dans l'ordre des cycles */
             char *end;
@@ -163,7 +167,11 @@ int main(int argc, char **argv)
             continue;
         }
         released = 1;
-        if (held) { held = 0; cpu_reset(&cpu); }                /* RESET relâché : séquence de reset */
+        if (held) {                                             /* RESET relâché : séquence de reset */
+            held = 0;
+            if (reset_read >= 0) { (void)cosim_bb_read((uint16_t)reset_read); (void)cosim_bb_read((uint16_t)reset_read); }
+            cpu_reset(&cpu);
+        }
         if (pulse) {
             if (!pulses++ || pulse < shortest) shortest = pulse;
             pulse = 0;

@@ -39,6 +39,7 @@ void mt_reset(mt_machine *m)
 {
     m->boot_vector = -1;
     m->boot_exit = -1;
+    m->boot_jump = -1;
     m->boot_code = NULL;
     m->chunky = false;
     m->kbd_int = false;
@@ -183,10 +184,17 @@ MT_HOT uint8_t mt_read_io(mt_machine *m, uint16_t addr)
             m->boot_vector = -1;
             return hi;
         }
-        if ((int32_t)addr == m->boot_exit) {                       /* l'amorce saute au jeu */
-            m->mem[m->boot_restore_addr] = m->boot_restore_val;
-            m->boot_code = NULL;
-            m->boot_exit = -1;
+        /* PC n'est guetté qu'après le JMP de l'amorce : au reset, le W65C02 relit l'adresse où il se trouvait,
+         * qui peut être PC (Othello et Lunar Lander reprennent dans la boucle clavier de TANBUG, $FE05). */
+        if (m->boot_vector < 0) {
+            if (m->boot_jump >= 0) {
+                if ((int32_t)addr == m->boot_jump)
+                    m->boot_jump = -1;                              /* octet fort du JMP lu : PC suit */
+            } else if ((int32_t)addr == m->boot_exit) {            /* l'amorce saute au jeu */
+                m->mem[m->boot_restore_addr] = m->boot_restore_val;
+                m->boot_code = NULL;
+                m->boot_exit = -1;
+            }
         }
     }
     if (m->sound && addr >= 0xBC00 && addr <= 0xBC03)

@@ -147,6 +147,7 @@ void mt_snapshot_arm_boot(mt_machine *m, const mt_cpu_regs *r, uint8_t *code)
     m->boot_len = MT_BOOT_LEN;
     m->boot_vector = MT_BOOT_BASE;
     m->boot_exit = r->pc;
+    m->boot_jump = MT_BOOT_BASE + MT_BOOT_LEN - 2;     /* octet fort de JMP PC (suivi d'un NOP) */
     m->boot_restore_addr = (uint16_t)(0x100 + r->s);
     m->boot_restore_val = m->mem[0x100 + r->s];
 }

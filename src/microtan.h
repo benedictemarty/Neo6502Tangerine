@@ -79,6 +79,7 @@ typedef struct {
     int32_t  boot_vector;           /* < 0 : vecteur de la ROM */
     uint16_t boot_base, boot_len;
     int32_t  boot_exit;             /* adresse dont la lecture termine l'amorce ; < 0 : inactive */
+    int32_t  boot_jump;             /* dernier octet du JMP de l'amorce, à lire avant de guetter boot_exit */
     uint16_t boot_restore_addr;
     uint8_t  boot_restore_val;
     uint8_t  mem[0x10000];          /* RAM (seule la zone < ram_size est utilisée) */
