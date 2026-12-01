@@ -561,6 +561,56 @@ static void test_menu_net(void)
     CHECK(!osd_netcfg_scan_pending(&mm.nc) && mm.nc.listing);
 }
 
+/* Écriture sur deux tampons : mêmes octets que wv_service soit appelée ou non, et à n'importe quel moment ; avec
+ * elle, wv_put n'écrit jamais. */
+typedef struct { uint8_t d[44 + 40000]; uint32_t size; int writes, fail_at; bool in_put, wrote_in_put; } wv_sink;
+
+static bool sink_write(void *ctx, uint32_t offset, const uint8_t *buf, uint32_t len)
+{
+    wv_sink *k = ctx;
+    if (k->in_put) k->wrote_in_put = true;
+    if (++k->writes == k->fail_at || offset + len > sizeof k->d) return false;
+    memcpy(k->d + offset, buf, len);
+    if (offset + len > k->size) k->size = offset + len;
+    return true;
+}
+
+static void test_wav_buffers(void)
+{
+    static wv_sink ref, k;
+    static wv_writer w;
+    const int n[] = { 0, 1, 2047, 2048, 2049, 4096, 10000, 20000 };
+    const int every[] = { 0, 1, 441, 2048, 3000, 5000 };    /* 0 : jamais ; 441 : un lot de 20 ms */
+    for (unsigned a = 0; a < sizeof n / sizeof *n; a++) {
+        for (unsigned b = 0; b < sizeof every / sizeof *every; b++) {
+            memset(&k, 0, sizeof k);
+            CHECK(wv_create(&w, sink_write, &k, 22050));
+            for (int i = 0; i < n[a]; i++) {
+                k.in_put = true;
+                wv_put(&w, (int16_t)(i * 7919));
+                k.in_put = false;
+                if (every[b] && (i + 1) % every[b] == 0) CHECK(wv_service(&w));
+            }
+            CHECK(wv_close(&w) && w.count == (uint32_t)n[a] && k.size == 44 + 2 * (uint32_t)n[a]);
+            bool ok = true;
+            for (int i = 0; i < n[a]; i++)
+                ok = ok && (int16_t)(k.d[44 + 2 * i] | k.d[45 + 2 * i] << 8) == (int16_t)(i * 7919);
+            CHECK(ok);
+            if (b == 0) ref = k;
+            else CHECK(k.size == ref.size && !memcmp(k.d, ref.d, k.size));
+            if (every[b] && every[b] <= 2048) CHECK(!k.wrote_in_put);
+        }
+    }
+    /* Échec d'écriture signalé par wv_service puis wv_close ; plus aucune écriture ensuite */
+    memset(&k, 0, sizeof k);
+    k.fail_at = 2;                                          /* l'en-tête passe, le premier tampon échoue */
+    CHECK(wv_create(&w, sink_write, &k, 22050));
+    for (int i = 0; i < 2048; i++) wv_put(&w, 1);
+    CHECK(!wv_service(&w));
+    for (int i = 0; i < 6000; i++) wv_put(&w, 1);
+    CHECK(!wv_service(&w) && !wv_close(&w) && k.writes == 2);
+}
+
 int main(void)
 {
     test_disks();
@@ -575,6 +625,7 @@ int main(void)
     test_menu_game_files();
     test_menu_net();
     test_wav();
+    test_wav_buffers();
     printf("---- menu : %d vérification(s) réussie(s), %d échec(s)\n", passes, failures);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;
 }

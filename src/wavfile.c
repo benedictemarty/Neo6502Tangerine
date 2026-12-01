@@ -100,25 +100,40 @@ bool wv_create(wv_writer *w, wv_write_fn write, void *ctx, uint32_t rate)
     return !w->failed;
 }
 
-static void flush(wv_writer *w)
+static void write_pending(wv_writer *w)
 {
-    if (w->buf_n && !w->failed)
-        w->failed = !w->write(w->ctx, 44 + (w->count - w->buf_n / 2) * 2, w->buf, w->buf_n);
-    w->buf_n = 0;
+    if (!w->pending) return;
+    if (!w->failed) w->failed = !w->write(w->ctx, w->pending_offset, w->buf[w->active ^ 1], WV_WBUF);
+    w->pending = false;
 }
 
 void wv_put(void *ctx, int16_t sample)
 {
     wv_writer *w = ctx;
-    put_le(w->buf + w->buf_n, (uint16_t)sample, 2);
+    put_le(w->buf[w->active] + w->buf_n, (uint16_t)sample, 2);
     w->buf_n += 2;
     w->count++;
-    if (w->buf_n == sizeof w->buf) flush(w);
+    if (w->buf_n == WV_WBUF) {
+        write_pending(w);                       /* wv_service pas appelée à temps */
+        w->pending_offset = 44 + w->count * 2 - WV_WBUF;
+        w->pending = true;
+        w->active ^= 1;
+        w->buf_n = 0;
+    }
+}
+
+bool wv_service(wv_writer *w)
+{
+    write_pending(w);
+    return !w->failed;
 }
 
 bool wv_close(wv_writer *w)
 {
-    flush(w);
+    write_pending(w);
+    if (w->buf_n && !w->failed)
+        w->failed = !w->write(w->ctx, 44 + w->count * 2 - w->buf_n, w->buf[w->active], w->buf_n);
+    w->buf_n = 0;
     uint8_t h[44];
     header(h, w->rate, w->count);
     if (!w->failed) w->failed = !w->write(w->ctx, 0, h, 44);

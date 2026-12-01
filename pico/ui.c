@@ -481,6 +481,7 @@ void ui_poll(void)
     if (tape.read && tape.ended && !tape.playing) neo_file_close(&tape_file);   /* fin de bande : fichier libéré */
     menu.tape_playing = tape.playing;
     menu.tape_seconds = (uint32_t)(tape.play_cycles / TP_CLOCK_HZ);
+    if (rec_path[0]) wv_service(&rec_wav);                      /* écriture sur la clé, hors du lot de cycles */
     if (usb_mounted == false && rec_path[0]) record_toggle();   /* clé retirée pendant un enregistrement */
     (void)machine;
     if (osd_visible) {                          /* état des unités (erreurs, attente) : rafraîchi régulièrement */

@@ -134,6 +134,8 @@ target_compile_definitions(microtan PRIVATE
     $<$<BOOL:${MT_TANDOS}>:MT_TANDOS=1>
     $<$<BOOL:${MT_TANRAM}>:MT_TANRAM=1>
     NEO_FATFS_FILES=9           # 8 unités TANDOS + MICROTAN.CFG
+    NEO_FATFS_SYNC_DELAY_MS=500 # f_sync 500 ms après la dernière écriture, ou à la fermeture : un f_sync par
+                                # tampon de cassette coûtait ≈ 100 ms (6502 à 329 kHz en enregistrant, v0.32.1)
     CFG_TUH_CDC=2               # modem Wi-Fi (Neo6502picowifi) : port AT + port TNFS (réseau net:)
     CFG_TUH_CDC_RX_BUFSIZE=256
     CFG_TUH_CDC_TX_BUFSIZE=256)

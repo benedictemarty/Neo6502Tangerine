@@ -30,7 +30,8 @@ depuis la clé, charge les 2 129 octets à l'identique (voir docs/FIRMWARE.md).
 entrée = CB2 de la même VIA, échantillonnée à 20 kHz avec un seuil de ±0,07 (hystérésis), moteurs non suivis.
 `mt_host --tape-out F.wav` (16 bits, 44 100 Hz), `--tape-in F.wav` (PCM 8/16 bits, aussi `net:/…`), `--tape-at C`.
 Firmware (v0.18.0) : menu F1, entrées « lecture » (bande `.wav` de la clé ou du réseau) et « enregistrement »
-(`K7_NNN.WAV` sur la clé, 22 050 Hz) ; non essayé sur la carte.
+(`K7_NNN.WAV` sur la clé, 22 050 Hz). Enregistrement essayé sur la carte en v0.32.1 (2026-12-01) : un fichier relu à
+l'identique, puis un plantage USB, corrigé en v0.33.0 sur PC seulement (docs/FIRMWARE.md).
 Vérifié sur PC : `D400,40F,TEST` écrit un fichier (tonalités de 314 et 626 cycles), `F,TEST` le relit à
 l'identique, en vitesse rapide et (depuis v0.24.0) en CUTS après la commande `C`. **Correction (v0.24.0)** :
 jusqu'à v0.23.0, les deux essais annoncés « CUTS et rapide » étaient tous deux en vitesse rapide (octet

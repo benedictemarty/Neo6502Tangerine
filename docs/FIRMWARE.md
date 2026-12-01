@@ -14,8 +14,9 @@ copie `~/neo-deps/tinyusb-0.21`, sinon la TinyUSB de Neo6502Socle (`TINYUSB_SRC=
 `build/tinyusb` et y applique `patches/tinyusb-data-seq.sh` du socle ; la source n'est pas modifiée
 (`-DPICO_TINYUSB_PATH=…` pour une autre copie). Sans ce correctif, une erreur de séquence de données de l'hôte USB
 arrête la carte (`panic("Data Seq Error")`, constaté par le socle avec clavier et clé derrière le hub) ; avec, la
-commande échoue et `msc_app.c` réinitialise la clé puis recommence (3 essais). `make test-tinyusb` vérifie que le
-firmware le contient. **Non essayé sur la carte avec ce firmware.**
+commande échoue et `msc_app.c` réinitialise la clé puis recommence (3 essais). Depuis v0.33.0, le même script écrit
+aussi l'abandon d'un transfert, sans lequel une clé muette arrêtait la carte (voir « Corrections de la v0.33.0 »).
+`make test-tinyusb` vérifie que le firmware les contient. **L'abandon n'est pas essayé sur la carte.**
 
 SDK : 2.2.0 par défaut ; le firmware compile aussi avec le 1.5.1 des autres projets Neo6502
 (`make firmware-sdk15`, SDK et TinyUSB de reload-emulator).
@@ -111,7 +112,13 @@ plus aucun trait (constat bmarty, 2026-10-01).** La priorité mémoire du cœur 
   demi-vitesse » (v0.31.0, Entrée bascule ; essayé sur la carte le 2026-11-30) : la demi-vitesse sert aux `.wav`
   enregistrés par un Microtan à 1,5 MHz, comme la cassette de 1980 essayée sur PC.
   « enregistrement » : Entrée crée `K7_001.WAV`… (16 bits, 22 050 Hz) sur la clé et enregistre la sortie PB7
-  jusqu'à une nouvelle pression. Lectures et écritures en flux (`src/wavfile.c`, tampon d'écriture de 4 Ko).
+  jusqu'à une nouvelle pression. Lectures et écritures en flux (`src/wavfile.c`). Depuis v0.33.0, l'écriture se
+  fait sur deux tampons de 4 Ko : le tampon plein est écrit entre deux lots de cycles (`wv_service`, appelée par
+  `ui_poll`), jamais pendant un cycle de bus, sauf si le second se remplit avant.
+- **Écritures sur la clé** (depuis v0.33.0, `NEO_FATFS_SYNC_DELAY_MS=500`) : `f_sync` 500 ms après la dernière
+  écriture, ou à la fermeture du fichier, au lieu d'un après chaque écriture. **Conséquence** : retirer la clé ou
+  couper le courant moins d'une demi-seconde après une écriture (disquette TANDOS) peut la perdre ; pendant un
+  enregistrement sur cassette, rien n'est garanti avant son arrêt par le menu.
 - **`MICROTAN.CFG`** (racine de la clé, lu au montage, réécrit à chaque changement d'unité, de clavier ou de vitesse de bande) :
   `uniteN=CHEMIN`, `lectureN=1`, `secteursN=9|10`, `reseau=HÔTE[:PORT]`, `wifi=SSID`, `wifi_mdp=MOT`,
   `clavier=azerty|qwerty`, `bande=normale|demi` ;
@@ -429,8 +436,7 @@ libère quand même le point de terminaison, le matériel reste armé, et le tra
 **Je ne sais pas pourquoi la clé n'a pas répondu** (clé occupée à écrire, ou autre chose).
 
 D'après le code, tout transfert de la clé dépassant ce délai suivrait le même chemin (lecture, disquette TANDOS,
-`MICROTAN.CFG`) ; observé seulement pendant un enregistrement. Le correctif est à faire dans le socle
-(`tinyusb-data-seq.sh`), partagé avec d'autres projets : **pas encore fait**.
+`MICROTAN.CFG`) ; observé seulement pendant un enregistrement. Corrigé en v0.33.0 (ci-dessous).
 
 **Lenteur** : chaque écriture de 4 Ko est suivie d'un `f_sync` (`NEO_FATFS_SYNC_DELAY_MS` à 0), dans le lot de
 cycles du 6502. Compteurs depuis le démarrage (`neo_fatfs_stats`, plantage compris) : 381 écritures, 40 ms en
@@ -439,6 +445,21 @@ moyenne ; 381 synchronisations, 98 ms en moyenne, 3,4 s au plus.
 **Après `reset run` par la sonde** : clé montée, `MICROTAN.CFG` intact, `SPACE.TAP`, 5 `.HEX`, `OTHELLO.M65` et
 `K7_001.WAV` relus correctement, compteurs à 0. `K7_001.WAV` et `K7_002.WAV` (incomplet) restent sur la clé ; son
 système de fichiers n'a pas pu être contrôlé à distance. La carte est laissée en v0.32.1, sur TANBUG.
+
+## Corrections de la v0.33.0 (testées sur PC, **pas encore sur la carte**)
+
+- **Clé muette** (socle `socle-2026-11-11-30`) : `tinyusb-data-seq.sh` écrit `hcd_edpt_abort_xfer` pour les points
+  de terminaison de contrôle et en bloc (pas ceux d'interruption) ; `msc_app.c` abandonne la commande dès que le
+  délai expire, y compris au dernier essai, et abandonne aussi un transfert de contrôle de la reprise. Le socle
+  l'essaie avec le vrai pilote face à un contrôleur USB simulé : sans le correctif, le `panic()` constaté sur la
+  carte apparaît ; avec, la reprise aboutit ; 7 fautes volontaires détectées. Un contrôleur simulé ne reproduit pas
+  tout le matériel : **seule la carte peut confirmer**.
+- **Lenteur** : `f_sync` différé et écritures hors du lot de cycles (ci-dessus). La vitesse pendant un
+  enregistrement **n'est pas mesurée** ; je ne sais pas si 750 kHz sera atteint. Pendant une écriture, le 65C02
+  attend toujours ; un retard de moins de 100 ms est ensuite rattrapé.
+- **Autre voie, non retenue ici** : un TinyUSB plus récent (`3174e76`, tinyusb #4166 et #4177, utilisé par
+  Neo6502TeleStrat) écrit lui-même cet abandon. Il réussit le même essai ; le correctif du socle laisse alors sa
+  fonction en place. Tangerine reste sur la 0.21.0 publiée.
 
 ## Tester sans carte (`make test-cosim`)
 

@@ -16,6 +16,11 @@ for elf in build/pico/microtan.elf build/pico-vdu/microtan.elf; do
     else ko "$d : reprise Bulk-Only absente"; fi
     if grep -aqF 'Data Seq Error' "$elf"; then ko "$d : panic « Data Seq Error » encore présent"
     else ok "$d : plus de panic « Data Seq Error »"; fi
+    taille=$(arm-none-eabi-nm -S "$elf" | awk '$4 == "hcd_edpt_abort_xfer" {print $2}')
+    if [ -n "$taille" ] && [ $((16#$taille)) -gt 16 ]; then ok "$d : abandon de transfert USB écrit (hcd_edpt_abort_xfer)"
+    else ko "$d : hcd_edpt_abort_xfer vide (clé muette : panic « buf_ctrl … already available »)"; fi
+    if grep -q ' neo_fatfs_last_write_us' <<<"$sym"; then ok "$d : synchronisation de la clé différée"
+    else ko "$d : f_sync à chaque écriture (NEO_FATFS_SYNC_DELAY_MS à 0)"; fi
 done
 
 echo "---- TinyUSB : $pass réussi(s), $fail échec(s)"
