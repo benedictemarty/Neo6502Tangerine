@@ -150,8 +150,8 @@ estimés pour environ 507 constatés sur la carte, soit 734 kHz) :
 | Variante Colour VDU au repos | 637,0 (soit au mieux 78 % de la vitesse) | **292,0** |
 | Variante Colour VDU, bande en lecture | non mesuré | **358,2** |
 
-Ces chiffres sont des **estimations sur PC**. Sur la carte, la v0.32.0 atteint 750 kHz au repos (voir les essais
-du 2026-12-01).
+Ces chiffres sont des **estimations sur PC**. Sur la carte, la v0.32.1 atteint 750 kHz au repos et pendant la
+lecture d'une bande (voir les essais du 2026-12-01).
 
 Ce qui a changé :
 
@@ -381,7 +381,28 @@ correction : chargement pendant que le 6502 boucle en `$1F00`, 12 réussites sur
 sur 6. Les « ✅ » d'`OTHELLO.M65` notés en v0.31.3 et v0.31.5 relevaient donc du hasard. La co-simulation ne le
 voyait pas, le 65C02 de Phosphoneo n'émettant pas ces lectures : `mt_cosim --reset-lecture FE05` les ajoute et
 reproduit l'écran de la carte. Correction : l'adresse de reprise n'est guettée qu'après le `JMP` de l'amorce.
-**La v0.32.1 n'a pas été flashée.**
+La v0.32.1 a ensuite été flashée (ci-dessous).
+
+## Essais sur la carte du 2026-12-01 (v0.32.1, sonde distante)
+
+Flashée et vérifiée (50,0 s) après sauvegarde des 2 Mio (deux lectures identiques).
+
+| Essai | Résultat |
+|---|---|
+| RAM `$0000-$1FFF` après démarrage, comparée à `mt_host --tanex` | ✅ 0 octet différent |
+| Vitesse au repos, 5 × 5 s | ✅ 748,7 à 750,9 kHz |
+| Vitesse pendant la lecture d'une bande, 5 × 10 s (`tape.play_cycles`) | ✅ **749,6 à 750,3 kHz** (631 en v0.31.5) |
+| Profil du cœur 0 pendant la lecture | `run_cycles` 44,8 %, `sleep_us` 26,7 %, `tp_tick` 11,8 %, USB environ 10 % |
+| Othello et Lunar Lander intégrés, après F12, depuis TANBUG au repos | ✅ 12 sur 12 chacun |
+| Les mêmes, l'un après l'autre sans F12 | ✅ 10 sur 10 |
+| `OTHELLO.M65` de la clé, après F12 | ✅ 6 sur 6 (plus 1) |
+| `SPACE.WAV` à demi-vitesse, `F,SPACE`, `G400` | ✅ 2 129 octets identiques en ≈ 3 min 10 |
+| `SPACE.TAP`, 5 `.HEX` | ✅ chargés et lancés |
+| BASIC : somme des 14 336 octets de la ROM TANEX par `PEEK`, 3 passes (≈ 95 s chacune) | ✅ 1 838 522, valeur calculée sur le PC |
+| Clé USB, vidéo | compteurs à 0, 0 ligne rouge, 46,3 µs au plus |
+
+La série F12 de 40 essais n'a pas été rejouée (0 échec en v0.32.0). Non vérifiés : son à l'oreille, image HDMI,
+clavier USB physique, variante Colour VDU, TANDOS, réseau, enregistrement sur cassette.
 
 ## Tester sans carte (`make test-cosim`)
 
