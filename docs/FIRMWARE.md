@@ -16,7 +16,7 @@ copie `~/neo-deps/tinyusb-0.21`, sinon la TinyUSB de Neo6502Socle (`TINYUSB_SRC=
 arrête la carte (`panic("Data Seq Error")`, constaté par le socle avec clavier et clé derrière le hub) ; avec, la
 commande échoue et `msc_app.c` réinitialise la clé puis recommence (3 essais). Depuis v0.33.0, le même script écrit
 aussi l'abandon d'un transfert, sans lequel une clé muette arrêtait la carte (voir « Corrections de la v0.33.0 »).
-`make test-tinyusb` vérifie que le firmware les contient. **L'abandon n'est pas essayé sur la carte.**
+`make test-tinyusb` vérifie que le firmware les contient. **Essayé sur la carte le 2026-12-01 : plus de plantage, mais voir les limites de « Essais sur la carte (v0.33.0) ».**
 
 SDK : 2.2.0 par défaut ; le firmware compile aussi avec le 1.5.1 des autres projets Neo6502
 (`make firmware-sdk15`, SDK et TinyUSB de reload-emulator).
@@ -446,7 +446,7 @@ moyenne ; 381 synchronisations, 98 ms en moyenne, 3,4 s au plus.
 `K7_001.WAV` relus correctement, compteurs à 0. `K7_001.WAV` et `K7_002.WAV` (incomplet) restent sur la clé ; son
 système de fichiers n'a pas pu être contrôlé à distance. La carte est laissée en v0.32.1, sur TANBUG.
 
-## Corrections de la v0.33.0 (testées sur PC, **pas encore sur la carte**)
+## Corrections de la v0.33.0 (essais sur PC ; essais sur la carte plus bas)
 
 - **Clé muette** (socle `socle-2026-11-11-30`) : `tinyusb-data-seq.sh` écrit `hcd_edpt_abort_xfer` pour les points
   de terminaison de contrôle et en bloc (pas ceux d'interruption) ; `msc_app.c` abandonne la commande dès que le
@@ -455,11 +455,46 @@ système de fichiers n'a pas pu être contrôlé à distance. La carte est laiss
   carte apparaît ; avec, la reprise aboutit ; 7 fautes volontaires détectées. Un contrôleur simulé ne reproduit pas
   tout le matériel : **seule la carte peut confirmer**.
 - **Lenteur** : `f_sync` différé et écritures hors du lot de cycles (ci-dessus). La vitesse pendant un
-  enregistrement **n'est pas mesurée** ; je ne sais pas si 750 kHz sera atteint. Pendant une écriture, le 65C02
+  enregistrement a été mesurée sur la carte : 741 à 744 kHz (voir plus bas). Pendant une écriture, le 65C02
   attend toujours ; un retard de moins de 100 ms est ensuite rattrapé.
 - **Autre voie, non retenue ici** : un TinyUSB plus récent (`3174e76`, tinyusb #4166 et #4177, utilisé par
   Neo6502TeleStrat) écrit lui-même cet abandon. Il réussit le même essai ; le correctif du socle laisse alors sa
   fonction en place. Tangerine reste sur la 0.21.0 publiée.
+
+## Essais sur la carte du 2026-12-01 (v0.33.0, sonde distante)
+
+Sauvegarde préalable de la flash (deux lectures identiques, contenait la v0.32.1) :
+`~/neo-carte/sauvegarde-flash-carte-avant-tangerine-v0.33.0-20261201-1143.bin`, SHA-1
+`a2d534b7cdff811152b1d24d98ff21410106b986`. `microtan.uf2` v0.33.0 : SHA-1 `dc8c9e81937dc12866aaa10ad3d3c8fac99c4291`.
+
+| Essai | Résultat |
+|---|---|
+| RAM `$0000-$1FFF` après démarrage, comparée à `mt_host --tanex` | ✅ 0 octet différent |
+| Vitesse au repos, 5 × 5 s | ✅ 745,6 à 750,1 kHz |
+| Cassette de 1980 (`SPACE.WAV`, demi-vitesse), `.TAP`, 5 `.HEX`, `OTHELLO.M65` | ✅ chargés, 2 129 octets identiques |
+| Enregistrements (XBUG `D`) : 5 en vitesse rapide (1 Ko ×4, 4 Ko), 3 en CUTS (256 octets) | ✅ fermés sans erreur, relus à l'identique |
+| Vitesse du 6502 pendant l'écriture | ✅ **741,1 à 744 kHz** (329 en v0.32.1) |
+| Écritures FatFs, plus longue depuis le démarrage | 733 ms (14 ms en moyenne sur une série) |
+| Pile du cœur 0, après ces écritures | ✅ jamais sortie de ses 2 Ko |
+| Erreurs USB, lignes rouges | ✅ aucune |
+| Ouverture d'un enregistrement (10 fichiers `K7_nnn.WAV` déjà sur la clé) | ⚠️ 4,4 s (le 6502 attend) ; cause non cherchée |
+| Délais d'échange de la clé forcés très courts (firmware d'essai, **lectures** seulement) | ✅ plus de plantage : 15 échanges abandonnés et 10 reprises, les deux cœurs tournent |
+| La clé est-elle relisible ensuite, au délai normal ? | ❌ **non**, jusqu'au redémarrage de la carte |
+
+**Clé illisible après un abandon.** Relevé à cœurs suspendus (instantanés cohérents) : le pilote adresse la bonne
+clé, le bon point de terminaison, avec les bons tampons ; la clé répond NAK à la commande et à l'étape finale de
+**chaque** requête de contrôle de la reprise (réinitialisation Bulk-Only, puis deux CLEAR_FEATURE), indéfiniment.
+Un redémarrage de la carte (réinitialisation du bus) la rend de nouveau lisible, vérifié trois fois ; aucun
+débranchement n'a été nécessaire. Constaté avec un délai de 20 µs seulement (la série s'arrête au premier échec),
+reprise au délai normal ou abrégée comme les échanges : **un dépassement réel d'une seconde n'a pas été essayé**.
+**Je ne sais pas** si la faute est celle de la clé ou du pilote (par exemple en présence du transfert permanent du
+modem sur le point de terminaison partagé) ; une version plus récente de TinyUSB ou une réinitialisation du port
+par la reprise seraient à essayer.
+
+**Après la série** : firmware v0.33.0 reflashé et vérifié (`SPACE.TAP` conforme, compteurs à 0). Onze fichiers
+`K7_001.WAV` à `K7_011.WAV` (environ 24 Mo, dont `K7_010.WAV` de 9,4 Mo laissé ouvert par erreur d'un script puis
+refermé) restent sur la clé, le menu ne permettant pas de les supprimer ; `K7_002.WAV` est l'enregistrement
+interrompu par le plantage de la v0.32.1. Le système de fichiers de la clé n'a pas pu être contrôlé à distance.
 
 ## Tester sans carte (`make test-cosim`)
 
