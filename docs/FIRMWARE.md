@@ -448,6 +448,8 @@ système de fichiers n'a pas pu être contrôlé à distance. La carte est laiss
 
 ## Corrections de la v0.33.0 (essais sur PC ; essais sur la carte plus bas)
 
+- **Clé muette après un abandon : courant du port coupé** (v0.35.0, socle `socle-2026-11-11-32`) : si la requête Bulk-Only Reset de la reprise ne reçoit pas de réponse, `msc_app.c` coupe puis rétablit le courant du port du hub (0,5 s) ; la clé se réénumère comme à un débranchement. Inutile pour une clé sans hub ou sur un hub sans commutation par port. **Non essayé sur la carte** (compteur `msc_port_cycles`).
+
 - **Délai d'abandon USB à 5 s** (v0.34.0, socle `socle-2026-11-11-31`) : `MSC_IO_TIMEOUT_US` est redéfinissable ; Tangerine le porte de 1 s à 5 s (`pico/CMakeLists.txt`) pour éviter l'abandon quand la clé est seulement lente, car un abandon la rend muette jusqu'au redémarrage. **Non essayé sur la carte.**
 
 - **Clé muette** (socle `socle-2026-11-11-30`) : `tinyusb-data-seq.sh` écrit `hcd_edpt_abort_xfer` pour les points

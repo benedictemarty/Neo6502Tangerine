@@ -6,7 +6,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 # Dépôt du socle : Neo6502Socle (étiquettes socle-2026-11-11-N et suivantes) ; RELOAD_DIR : ancien nom de la variable
 SOCLE_REPO="${SOCLE_REPO:-${RELOAD_DIR:-$HOME/Projets/Neo6502Socle}}"
-SOCLE_TAG="${SOCLE_TAG:-socle-2026-11-11-31}"
+SOCLE_TAG="${SOCLE_TAG:-socle-2026-11-11-32}"
 OUT="$ROOT/build/socle"
 FILES="src/chips/ay38910psg.h src/chips/via6522.c src/chips/via6522.h src/devices/hid_media.h src/devices/wd1793.h src/devices/oric_dsk.h src/systems/bbc_teletext_font.h
  platforms/rp2040/src/audio.c platforms/rp2040/src/audio.h
