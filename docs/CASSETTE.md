@@ -136,6 +136,18 @@ avant d'écrire en RAM et ne lance rien : `mt_host --hex`, ou menu F1 > cassette
 Breakout `G420`, Life `G4A3`, Shootdown `G45`, Face Invaders `G400`). Démos et utilitaires : chargement seul
 vérifié.
 
+### Exécution des démos et utilitaires `.hex` sur PC (2026-12-02)
+
+`mt_host --tanex … --hex F --type-at '1500000:G<adresse>\n'`, 6 M cycles (adresse de lancement donnée par le texte du listing) :
+
+| Résultat | Listings |
+|---|---|
+| Tournent, écran conforme à la description | Border (`G4B`), Chessboard (`G44`), Graphics Subroutine (`G100`), Hi-res Pattern (`G541`), Hi-res Square (`G85`), Pattern (`G78`), Phase Pattern (`G400`), Message (`G40`, « HELLO » répété), Timed (`G4C`, « TIMED » répété) |
+| Calcule juste | 256 Digit Factorials (`G44D`, puis `10` + CR : `3628800` affiché, en 60 M cycles) |
+| Rendent la main au moniteur (registres affichés), effet **non vérifié** | Screen Clear (`G40`), Scroller Clearscreen (`G40`), Scroll Downwards (`G1CE`) : leur effet dépend du contenu de l'écran avant le lancement |
+
+Les ressemblances « conforme » reposent sur le texte de l'écran de `mt_host` (les caractères graphiques y sont rendus par `#`), pas sur une comparaison avec MAME ou un vrai Microtan. Chargement `.hex` sur la carte : toujours non flashé.
+
 ## Format décodé (désassemblage d'XBUG, `microtan_original.rom`, 2026-09-30)
 
 ### Signal
