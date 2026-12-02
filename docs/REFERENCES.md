@@ -32,6 +32,14 @@ Récupéré par `scripts/fetch_references.sh` dans `references/geoff-site/` (non
 - En ligne : manuels TANEX, XBUG, BASIC (OCR de Fabrice Frances, sans les schémas), carte mémoire,
   variables système, sous-programmes du moniteur ; schémas Colour VDU, Mousepacket, RTC ETI.
 
+### Comparaison des `.m65` du projet et de TOSEC (2026-12-02)
+
+Les 13 jeux TOSEC (`references/oriclib-microtan/…/Games - [M65]`) ont tous la taille 8 263 octets (format `.DMP`). Onze sont identiques aux `.m65` de `references/microtan65/programs`. Trois cas :
+
+- **Space Invasion** (`invaders.m65` du projet) : 5 octets de différence, tous l'opérande bas d'une instruction sur le port son : `$BC04` (TOSEC, adresse d'origine) contre `$BC80` (microtan65 actuel). Rien d'autre ne change ; voir `docs/MATERIEL.md`.
+- **Astro Fighter** : 1 octet, en `$15B2` : `LDA #$FF` (TOSEC) contre `LDA #$00` (projet) avant `STA $BFC3` (registre de direction du port A de la VIA n° 1). Ce code n'est pas exécuté dans les 9 millions de premiers cycles (RAM identique hors cet octet). **Je ne sais pas quelle valeur est la bonne.**
+- **« Adventure 7.1 [a] » de TOSEC = `gobbler.m65`** (même SHA-1 `a1a51a85…`) : l'« Adventure 7.1 » non marqué (`adventure.m65`) affiche bien le titre de l'aventure ; le fichier `[a]` affiche l'écran de Gobbler. C'est donc l'étiquette TOSEC qui est mauvaise, pas `gobbler.m65`.
+
 ### Formats de fichiers (ReadMe de l'émulateur v1.1)
 
 | Format | Contenu |
