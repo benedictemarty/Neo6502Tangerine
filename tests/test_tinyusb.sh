@@ -22,6 +22,8 @@ for elf in build/pico/microtan.elf build/pico-vdu/microtan.elf; do
     if grep -q ' neo_fatfs_last_write_us' <<<"$sym"; then ok "$d : synchronisation de la clé différée"
     else ko "$d : f_sync à chaque écriture (NEO_FATFS_SYNC_DELAY_MS à 0)"; fi
 done
+if grep -q '^ *MSC_IO_TIMEOUT_US=5000000' "$(dirname "$0")/../pico/CMakeLists.txt"; then ok "délai d'abandon USB porté à 5 s"
+else ko "délai d'abandon USB laissé à 1 s (un abandon rend la clé muette)"; fi
 
 echo "---- TinyUSB : $pass réussi(s), $fail échec(s)"
 [ "$fail" -eq 0 ]

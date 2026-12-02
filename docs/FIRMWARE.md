@@ -448,6 +448,8 @@ système de fichiers n'a pas pu être contrôlé à distance. La carte est laiss
 
 ## Corrections de la v0.33.0 (essais sur PC ; essais sur la carte plus bas)
 
+- **Délai d'abandon USB à 5 s** (v0.34.0, socle `socle-2026-11-11-31`) : `MSC_IO_TIMEOUT_US` est redéfinissable ; Tangerine le porte de 1 s à 5 s (`pico/CMakeLists.txt`) pour éviter l'abandon quand la clé est seulement lente, car un abandon la rend muette jusqu'au redémarrage. **Non essayé sur la carte.**
+
 - **Clé muette** (socle `socle-2026-11-11-30`) : `tinyusb-data-seq.sh` écrit `hcd_edpt_abort_xfer` pour les points
   de terminaison de contrôle et en bloc (pas ceux d'interruption) ; `msc_app.c` abandonne la commande dès que le
   délai expire, y compris au dernier essai, et abandonne aussi un transfert de contrôle de la reprise. Le socle

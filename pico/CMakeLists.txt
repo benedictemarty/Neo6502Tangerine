@@ -127,6 +127,7 @@ target_compile_definitions(microtan PRIVATE
     PICO_HEAP_SIZE=0x7000       # 4 tampons TMDS de 5 760 octets (3 voies x 960 / 2 mots) + arrondi de malloc ; échec à l'édition des liens plutôt que sur la carte
     MT_RAM_SIZE=${MT_RAM_SIZE}
     DVI_DEFAULT_SERIAL_CONFIG=olimex_neo6502_cfg
+    MSC_IO_TIMEOUT_US=5000000   # clé lente : 5 s avant abandon (un abandon rend la clé muette)
     DVI_N_TMDS_BUFFERS=4        # 3 voies (couleur) ; 2 retenus par le pipeline DMA, ~59 µs par tampon
     $<$<BOOL:${MT_TANEX}>:MT_TANEX=1>
     $<$<BOOL:${MT_SOUND}>:MT_SOUND=1>
