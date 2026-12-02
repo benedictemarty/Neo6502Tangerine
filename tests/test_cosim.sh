@@ -6,7 +6,7 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 ELF="$ROOT/build/pico/microtan.elf"
 COSIM="$ROOT/build/mt_cosim"
-HOST="$ROOT/build/mt_host"
+HOST="${MT_HOST:-$ROOT/build/mt_host}"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 fail=0; pass=0
 check() { if "${@:2}" >/dev/null 2>&1; then echo "PASS  $1"; pass=$((pass+1)); else echo "FAIL  $1"; fail=$((fail+1)); fi; }

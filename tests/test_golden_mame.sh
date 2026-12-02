@@ -4,7 +4,7 @@
 # ascii_v1.bin absent) : $BFF3 y lit $7F, d'où --no-keyboard côté mt_host.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HOST="$ROOT/build/mt_host"
+HOST="${MT_HOST:-$ROOT/build/mt_host}"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 fail=0; pass=0
 

@@ -3,7 +3,7 @@
 # Tests de bout en bout de mt_host : démarrage de TANBUG, frappe clavier, commande M.
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-HOST="$ROOT/build/mt_host"
+HOST="${MT_HOST:-$ROOT/build/mt_host}"
 ROM="$ROOT/roms/mt65/tanbug_orig.k3"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 fail=0; pass=0

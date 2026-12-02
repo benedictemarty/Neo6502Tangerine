@@ -49,6 +49,15 @@ $(BUILD)/mt_host: host/mt_host.c $(CORE_DEP) $(MENU_DEP) src/snapshot.c src/snap
 
 host: $(BUILD)/mt_host
 
+# mt_host sous AddressSanitizer et UndefinedBehaviorSanitizer : mêmes scénarios que test-host, test-golden et test-cosim
+$(BUILD)/mt_host_san: host/mt_host.c $(CORE_DEP) $(MENU_DEP) src/snapshot.c src/snapshot.h $(PHOSPHONEO)/src/cpu/cpu65c02.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(SANITIZE) $(CORE_INC) -I$(SOCLE) -I$(PHOSPHONEO)/include -o $@ host/mt_host.c $(CORE_SRC) $(MENU_SRC) src/snapshot.c $(PHOSPHONEO)/src/cpu/cpu65c02.c
+
+test-sanitize: $(BUILD)/mt_host_san $(BUILD)/tnfsd/bin/tnfsd
+	MT_HOST=$(abspath $(BUILD)/mt_host_san) ./tests/test_host.sh
+	MT_HOST=$(abspath $(BUILD)/mt_host_san) ./tests/test_golden_mame.sh
+
 # tnfsd de référence (references/spectranet) recompilé sur un port privé : le port 16384 est fixé dans
 # config.h, et une autre session (reload-emulator) peut y faire tourner son propre serveur.
 TNFSD_SRC = references/spectranet/tnfs/tnfsd
@@ -162,7 +171,7 @@ test-golden: $(BUILD)/mt_host
 test-version:
 	./tests/test_version.sh
 
-test: test-version test-roms test-core test-teletext test-menu test-via test-hid test-scale test-host test-golden test-cosim test-core1 test-tinyusb firmware-sdk15
+test: test-version test-roms test-core test-teletext test-menu test-via test-hid test-scale test-host test-sanitize test-golden test-cosim test-core1 test-tinyusb firmware-sdk15
 
 clean:
 	rm -rf $(BUILD)

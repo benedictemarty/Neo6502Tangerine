@@ -93,6 +93,10 @@ Les `.DMP` (8 263 octets) ne sont pas concernés.
 Les 14 jeux `.dmp` de microtan65 se chargent et s'affichent (`make test-host`) ; `blibble.m65` demande
 de la RAM jusqu'à `$AFFF` : `--tanex --tanram` (TANRAM, depuis v0.22.0).
 
+## Sanitizers (`make test-sanitize`)
+
+`mt_host` est recompilé avec AddressSanitizer et UndefinedBehaviorSanitizer (`build/mt_host_san`) et rejoue les scénarios de `test_host.sh` et `test_golden_mame.sh` (variable `MT_HOST`). Toute erreur interrompt le programme et fait échouer le test. Aucune erreur détectée en v0.35.1.
+
 ## Comparaison avec MAME (`make test-golden`)
 
 `tests/test_golden_mame.sh` lance MAME 0.277 (`mt65`, carte seule : `-keyboard "" -tanbus:tanex ""
