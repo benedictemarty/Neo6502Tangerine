@@ -144,7 +144,8 @@ vérifié.
 |---|---|
 | Tournent, écran conforme à la description | Border (`G4B`), Chessboard (`G44`), Graphics Subroutine (`G100`), Hi-res Pattern (`G541`), Hi-res Square (`G85`), Pattern (`G78`), Phase Pattern (`G400`), Message (`G40`, « HELLO » répété), Timed (`G4C`, « TIMED » répété) |
 | Calcule juste | 256 Digit Factorials (`G44D`, puis `10` + CR : `3628800` affiché, en 60 M cycles) |
-| Rendent la main au moniteur (registres affichés), effet **non vérifié** | Screen Clear (`G40`), Scroller Clearscreen (`G40`), Scroll Downwards (`G1CE`) : leur effet dépend du contenu de l'écran avant le lancement |
+| Effacent l'écran (3 lignes de moniteur avant, seule la ligne de registres après) | Screen Clear (`G40`), Scroller Clearscreen (`G40`) |
+| Rend la main au moniteur par `BRK` en `$01EC`, effet **non constaté** | Scroll Downwards (`G1CE`) : d'après le code lu, il décale l'écran d'une ligne vers le bas ; la sortie du moniteur qui suit fait remonter l'écran, ce qui masque le décalage dans mes essais (écran de 16 lignes, le moniteur écrit en bas). Le code écrit aussi en `$0400-$041F`, hors de l'écran |
 
 Les ressemblances « conforme » reposent sur le texte de l'écran de `mt_host` (les caractères graphiques y sont rendus par `#`), pas sur une comparaison avec MAME ou un vrai Microtan. Chargement `.hex` sur la carte : toujours non flashé.
 

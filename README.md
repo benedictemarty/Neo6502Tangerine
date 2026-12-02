@@ -2,7 +2,7 @@
 
 Projet d'émulation du **Tangerine Microtan 65** pour le Neo6502.
 
-**État (v0.35.4)** :
+**État (v0.35.5)** :
 
 - **Vitesse sur la carte** (v0.32.1, 2026-12-01) : **750 kHz**, au repos comme pendant la lecture d'une cassette
   (v0.31.5 : 734 et 631 kHz ; jusqu'à v0.31.4 : 14 %).
