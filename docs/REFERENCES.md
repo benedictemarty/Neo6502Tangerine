@@ -54,6 +54,9 @@ Récupéré par `scripts/fetch_references.sh` dans `references/geoff-site/` (non
 | `tandos.rom` | 4 Ko | contrôleur TANDOS | – |
 | `saa5050.chr` | 2240 o | police SAA5050 (Colour VDU) | – |
 
+`Tanbug1.rom` (archive `FrancesMicrotan65.zip` d'oriclib, 1 Ko, SHA-1 `a21e509eae3d7e39f383bda45c3575f7a1086b75`), **identifiée en partie, non ajoutée au dépôt** (2026-12-02) :
+moniteur pour `$FC00-$FFFF` (vecteurs NMI `$0007`, RESET `$FC00`, IRQ `$0004`, comme `tanbug_orig.k3`). Placée dans les 1 Ko hauts d'une ROM de 2 Ko, `mt_host` démarre dessus : bannière « TANBUG », invite `.`, commande `MFC00` → `A2`. Aucune empreinte de `microtan.cpp` (MAME) ne lui correspond ; elle diffère de 134 octets sur 1 024 de la moitié `$FC00` de `tanbug_orig.k3` (TANBUG V2.3 patched), donc une version voisine, **dont je ne sais pas le numéro**. La licence de l'archive n'est pas connue : décision d'ajout laissée à bmarty.
+
 Non disponibles : TANBUG V2.3, V2.3 patchée, V3.1, TUGBUG V1.1 (non téléchargés : statut juridique douteux).
 
 L'adresse de chargement `$C000–$FFFF` de `microtan.rom` est déduite (16 Ko, moniteur en fin), non documentée.
