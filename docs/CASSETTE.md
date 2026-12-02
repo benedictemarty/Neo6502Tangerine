@@ -145,7 +145,7 @@ vérifié.
 | Tournent, écran conforme à la description | Border (`G4B`), Chessboard (`G44`), Graphics Subroutine (`G100`), Hi-res Pattern (`G541`), Hi-res Square (`G85`), Pattern (`G78`), Phase Pattern (`G400`), Message (`G40`, « HELLO » répété), Timed (`G4C`, « TIMED » répété) |
 | Calcule juste | 256 Digit Factorials (`G44D`, puis `10` + CR : `3628800` affiché, en 60 M cycles) |
 | Effacent l'écran (3 lignes de moniteur avant, seule la ligne de registres après) | Screen Clear (`G40`), Scroller Clearscreen (`G40`) |
-| Rend la main au moniteur par `BRK` en `$01EC`, effet **non constaté** | Scroll Downwards (`G1CE`) : d'après le code lu, il décale l'écran d'une ligne vers le bas ; la sortie du moniteur qui suit fait remonter l'écran, ce qui masque le décalage dans mes essais (écran de 16 lignes, le moniteur écrit en bas). Le code écrit aussi en `$0400-$041F`, hors de l'écran |
+| **Ne décale pas l'écran** tel que listé | Scroll Downwards (`G1CE`) : dump de la RAM juste avant et juste après la routine (cycles 6 080 700 et 6 081 256) : seule la ligne du haut est effacée (`$20`), les autres lignes ne bougent pas. Cause lue dans le code : `LDX #$FF` puis `DEX` / `BPL` ; X passe à `$FE` (bit 7 à 1), le `BPL` n'est pas pris et chaque boucle ne copie qu'un octet (`$03FF`→`$041F`, `$02FE`→`$021E`). Mêmes opcodes sur un vrai 6502 : le listing est probablement mal transcrit (`BNE` ou test différent) ; **je ne sais pas ce que disait l'original** |
 
 Les ressemblances « conforme » reposent sur le texte de l'écran de `mt_host` (les caractères graphiques y sont rendus par `#`), pas sur une comparaison avec MAME ou un vrai Microtan. Chargement `.hex` sur la carte : toujours non flashé.
 
